@@ -1,9 +1,49 @@
-// auth_provider.dart — STUB
-// The app currently uses MockAuthService singleton for auth state.
-// This file is kept for Firebase + Provider migration reference.
-//
-// When adding Firebase + Provider:
-// 1. Add provider: ^6.1.2 to pubspec.yaml
-// 2. Run flutter pub get
-// 3. Restore the ChangeNotifier implementation from git history
-// 4. Wrap app with ChangeNotifierProvider<AuthProvider> in main.dart
+import 'package:flutter/material.dart';
+
+import '../models/user_model.dart';
+import 'auth_service.dart';
+
+class AuthProvider extends ChangeNotifier {
+  final AuthService _auth = AuthService();
+
+  UserModel? get currentUser => _auth.currentUser;
+  bool get isLoggedIn => _auth.isLoggedIn;
+
+  Future<void> init() async {
+    await _auth.init();
+    notifyListeners();
+  }
+
+  Future<UserModel?> login(String email, String password) async {
+    final user = await _auth.login(email, password);
+    notifyListeners();
+    return user;
+  }
+
+  Future<UserModel?> signup({
+    required String name,
+    required String email,
+    required UserRole role,
+    required String password,
+    List<String> skills = const [],
+    List<String> languages = const [],
+    String availability = 'Flexible',
+  }) async {
+    final user = await _auth.signup(
+      name: name,
+      email: email,
+      role: role,
+      password: password,
+      skills: skills,
+      languages: languages,
+      availability: availability,
+    );
+    notifyListeners();
+    return user;
+  }
+
+  Future<void> logout() async {
+    await _auth.logout();
+    notifyListeners();
+  }
+}

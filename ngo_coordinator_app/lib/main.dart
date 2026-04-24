@@ -1,22 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
 
-import 'services/mock_auth_service.dart';
+import 'models/user_model.dart';
 import 'services/app_state.dart';
+import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'core/app_routes.dart';
 import 'services/sync_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SyncService().init();
 
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.white,
-    systemNavigationBarIconBrightness: Brightness.dark,
-  ));
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {
+    // Firebase will stay unavailable until platform config files are added.
+  }
+
+  await AuthService().init();
+  await SyncService().init();
+  await AppState().bootstrapBackend();
+
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
 
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
@@ -27,19 +40,20 @@ class SmartResourceAllocationApp extends StatefulWidget {
   const SmartResourceAllocationApp({super.key});
 
   @override
-  State<SmartResourceAllocationApp> createState() => _SmartResourceAllocationAppState();
+  State<SmartResourceAllocationApp> createState() =>
+      _SmartResourceAllocationAppState();
 }
 
-class _SmartResourceAllocationAppState extends State<SmartResourceAllocationApp> with AppStateConsumer<SmartResourceAllocationApp> {
+class _SmartResourceAllocationAppState extends State<SmartResourceAllocationApp>
+    with AppStateConsumer<SmartResourceAllocationApp> {
   @override
   Widget build(BuildContext context) {
-    
     String initialRoute = AppRoutes.login;
-    
+
     if (!AppState().hasSeenOnboarding) {
       initialRoute = AppRoutes.onboarding;
-    } else if (MockAuthService().isLoggedIn) {
-      initialRoute = MockAuthService().currentUser!.role == 'ngo_admin'
+    } else if (AuthService().isLoggedIn) {
+      initialRoute = AuthService().currentUser!.role == UserRole.admin
           ? AppRoutes.adminDashboard
           : AppRoutes.homeDashboard;
     }
@@ -48,6 +62,8 @@ class _SmartResourceAllocationAppState extends State<SmartResourceAllocationApp>
       title: 'NGO Coordinator',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: AppState().darkModeEnabled ? ThemeMode.dark : ThemeMode.light,
       initialRoute: initialRoute,
       routes: AppRoutes.getRoutes(),
       builder: (context, child) {
@@ -72,15 +88,26 @@ class _SmartResourceAllocationAppState extends State<SmartResourceAllocationApp>
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 300),
                             color: AppTheme.urgencyCritical,
-                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                              horizontal: 16,
+                            ),
                             child: const Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.wifi_off, color: Colors.white, size: 14),
+                                Icon(
+                                  Icons.wifi_off,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
                                 SizedBox(width: 8),
                                 Text(
                                   'You are offline. Changes will sync later.',
-                                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
