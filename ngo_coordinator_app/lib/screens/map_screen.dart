@@ -1,11 +1,11 @@
-// Map Screen
-// Google Maps Integration: Replace placeholder with google_maps_flutter
-// Firebase Integration: Stream report locations in real-time
-// Heatmap: Use marker clustering and urgency-colored pins
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
 import '../models/report_model.dart';
 import '../models/task_model.dart';
+import '../services/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_utils.dart';
 import '../widgets/widgets.dart';
@@ -17,11 +17,18 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen>
+    with AppStateConsumer<MapScreen> {
   bool _showLegend = true;
+  GoogleMapController? _controller;
+
+  static const LatLng _fallbackCenter = LatLng(19.0760, 72.8777);
 
   @override
   Widget build(BuildContext context) {
+    final markers = _buildMarkers();
+    final center = _bestCenter(markers);
+
     return Scaffold(
       backgroundColor: AppTheme.offWhite,
       appBar: AppBar(
@@ -38,72 +45,27 @@ class _MapScreenState extends State<MapScreen> {
           IconButton(
             icon: const Icon(Icons.my_location),
             onPressed: () {
-              // TODO: Center map on user's GPS location
+              _controller?.animateCamera(
+                CameraUpdate.newLatLngZoom(center, 13),
+              );
             },
           ),
         ],
       ),
       body: Stack(
         children: [
-          // Map Placeholder
-          // TODO: Replace with GoogleMap widget from google_maps_flutter package
-          // TODO: Add Markers with BitmapDescriptor for urgency-colored pins
-          // TODO: Enable clustering with google_maps_cluster_manager
-          Container(
-            color: const Color(0xFFE8F0E8),
-            child: Stack(
-              children: [
-                // Grid background (map simulation)
-                CustomPaint(
-                  painter: _GridPainter(),
-                  child: const SizedBox.expand(),
-                ),
-                const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.map, size: 64, color: AppTheme.primaryGreen),
-                      SizedBox(height: 12),
-                      Text(
-                        'Google Maps',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.primaryGreenDark,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        '// TODO: Add google_maps_flutter dependency\n// and integrate GoogleMap widget here',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                // Report markers simulation
-                ..._buildSimulatedMarkers(),
-              ],
-            ),
+          GoogleMap(
+            initialCameraPosition: CameraPosition(target: center, zoom: 11.5),
+            myLocationEnabled: false,
+            myLocationButtonEnabled: false,
+            markers: markers,
+            onMapCreated: (controller) {
+              _controller = controller;
+            },
           ),
-
-          // Legend overlay
           if (_showLegend)
-            Positioned(
-              left: 16,
-              bottom: 100,
-              child: _buildLegendCard(),
-            ),
-
-          // Reports summary card
-          Positioned(
-            left: 16,
-            right: 16,
-            top: 16,
-            child: _buildSummaryCard(),
-          ),
-
-          // Nearby tasks FAB area
+            Positioned(left: 16, bottom: 100, child: _buildLegendCard()),
+          Positioned(left: 16, right: 16, top: 16, child: _buildSummaryCard()),
           Positioned(
             right: 16,
             bottom: 80,
@@ -111,7 +73,9 @@ class _MapScreenState extends State<MapScreen> {
               children: [
                 FloatingActionButton.small(
                   heroTag: 'zoom_in',
-                  onPressed: () {},
+                  onPressed: () {
+                    _controller?.animateCamera(CameraUpdate.zoomIn());
+                  },
                   backgroundColor: AppTheme.white,
                   foregroundColor: AppTheme.textPrimary,
                   elevation: 2,
@@ -120,7 +84,9 @@ class _MapScreenState extends State<MapScreen> {
                 const SizedBox(height: 8),
                 FloatingActionButton.small(
                   heroTag: 'zoom_out',
-                  onPressed: () {},
+                  onPressed: () {
+                    _controller?.animateCamera(CameraUpdate.zoomOut());
+                  },
                   backgroundColor: AppTheme.white,
                   foregroundColor: AppTheme.textPrimary,
                   elevation: 2,
@@ -130,7 +96,7 @@ class _MapScreenState extends State<MapScreen> {
                 FloatingActionButton.extended(
                   heroTag: 'nearby',
                   onPressed: () {
-                    _showNearbyTasksSheet(context);
+                    _showNearbyTasksSheet(context, center);
                   },
                   backgroundColor: AppTheme.primaryGreen,
                   foregroundColor: Colors.white,
@@ -145,51 +111,61 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  List<Widget> _buildSimulatedMarkers() {
-    final positions = [
-      (0.35, 0.38, UrgencyLevel.critical),
-      (0.55, 0.45, UrgencyLevel.high),
-      (0.45, 0.55, UrgencyLevel.medium),
-      (0.65, 0.65, UrgencyLevel.low),
-      (0.28, 0.6, UrgencyLevel.critical),
-    ];
+  Set<Marker> _buildMarkers() {
+    final reportMarkers = AppState().reports
+        .where((report) => report.latitude != null && report.longitude != null)
+        .map(
+          (report) => Marker(
+            markerId: MarkerId('report_${report.id}'),
+            position: LatLng(report.latitude!, report.longitude!),
+            infoWindow: InfoWindow(
+              title: report.title,
+              snippet: '${report.categoryLabel} · ${report.urgencyLabel}',
+            ),
+            icon: BitmapDescriptor.defaultMarkerWithHue(
+              _reportHue(report.urgency),
+            ),
+          ),
+        )
+        .toSet();
 
-    return positions.map((p) {
-      return Positioned(
-        left: MediaQuery.of(context).size.width * p.$1,
-        top: MediaQuery.of(context).size.height * p.$2,
-        child: _buildMarker(p.$3),
-      );
-    }).toList();
+    final taskMarkers = AppState().tasks
+        .where((task) => task.latitude != null && task.longitude != null)
+        .map(
+          (task) => Marker(
+            markerId: MarkerId('task_${task.id}'),
+            position: LatLng(task.latitude!, task.longitude!),
+            infoWindow: InfoWindow(
+              title: task.title,
+              snippet: 'Task · ${task.statusLabel}',
+            ),
+            icon: BitmapDescriptor.defaultMarkerWithHue(
+              BitmapDescriptor.hueAzure,
+            ),
+          ),
+        )
+        .toSet();
+
+    return {...reportMarkers, ...taskMarkers};
   }
 
-  Widget _buildMarker(UrgencyLevel urgency) {
-    final color = AppUtils.getUrgencyColor(urgency);
-    return Column(
-      children: [
-        Container(
-          height: 32,
-          width: 32,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: color.withOpacity(0.4),
-                blurRadius: 8,
-                spreadRadius: 2,
-              ),
-            ],
-          ),
-          child: const Icon(Icons.warning_rounded, color: Colors.white, size: 16),
-        ),
-        CustomPaint(
-          painter: _MarkerTrianglePainter(color),
-          child: const SizedBox(height: 8, width: 12),
-        ),
-      ],
-    );
+  LatLng _bestCenter(Set<Marker> markers) {
+    if (markers.isEmpty) return _fallbackCenter;
+    final first = markers.first.position;
+    return LatLng(first.latitude, first.longitude);
+  }
+
+  double _reportHue(UrgencyLevel urgency) {
+    switch (urgency) {
+      case UrgencyLevel.critical:
+        return BitmapDescriptor.hueRed;
+      case UrgencyLevel.high:
+        return BitmapDescriptor.hueOrange;
+      case UrgencyLevel.medium:
+        return BitmapDescriptor.hueYellow;
+      case UrgencyLevel.low:
+        return BitmapDescriptor.hueGreen;
+    }
   }
 
   Widget _buildLegendCard() {
@@ -199,10 +175,7 @@ class _MapScreenState extends State<MapScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 10,
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10),
         ],
       ),
       child: Column(
@@ -225,12 +198,18 @@ class _MapScreenState extends State<MapScreen> {
                   Container(
                     height: 12,
                     width: 12,
-                    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     label,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -248,16 +227,13 @@ class _MapScreenState extends State<MapScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 10,
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 10),
         ],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: UrgencyLevel.values.reversed.map((u) {
-          final count = dummyReports.where((r) => r.urgency == u).length;
+          final count = AppState().reports.where((r) => r.urgency == u).length;
           final color = AppUtils.getUrgencyColor(u);
           final labels = ['Critical', 'High', 'Medium', 'Low'];
           return _summaryItem(count.toString(), labels[3 - u.index], color);
@@ -285,7 +261,25 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  void _showNearbyTasksSheet(BuildContext context) {
+  void _showNearbyTasksSheet(BuildContext context, LatLng center) {
+    final nearbyTasks =
+        AppState().tasks
+            .where((task) => task.latitude != null && task.longitude != null)
+            .map(
+              (task) => (
+                task: task,
+                distance: _distanceKm(
+                  center.latitude,
+                  center.longitude,
+                  task.latitude!,
+                  task.longitude!,
+                ),
+              ),
+            )
+            .where((item) => item.distance <= 8)
+            .toList()
+          ..sort((a, b) => a.distance.compareTo(b.distance));
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -318,21 +312,32 @@ class _MapScreenState extends State<MapScreen> {
             const SizedBox(height: 12),
             Expanded(
               child: ListView(
-                children: dummyTasks
-                    .where((t) => t.distanceKm < 5)
-                    .map((t) => ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: AppUtils.getUrgencyColor(t.urgency).withOpacity(0.1),
-                            child: Icon(
-                              Icons.task_alt,
-                              color: AppUtils.getUrgencyColor(t.urgency),
-                              size: 18,
-                            ),
+                children: nearbyTasks
+                    .map(
+                      (item) => ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: AppUtils.getUrgencyColor(
+                            item.task.urgency,
+                          ).withOpacity(0.1),
+                          child: Icon(
+                            Icons.task_alt,
+                            color: AppUtils.getUrgencyColor(item.task.urgency),
+                            size: 18,
                           ),
-                          title: Text(t.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                          subtitle: Text('${t.distanceKm.toStringAsFixed(1)} km • ${t.timeNeeded}'),
-                          trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                        ))
+                        ),
+                        title: Text(
+                          item.task.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${item.distance.toStringAsFixed(1)} km • ${item.task.timeNeeded}',
+                        ),
+                        trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                      ),
+                    )
                     .toList(),
               ),
             ),
@@ -341,44 +346,20 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
-}
 
-// Grid background painter for map simulation
-class _GridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFD0E8D0)
-      ..strokeWidth = 0.5;
-
-    for (double i = 0; i < size.width; i += 30) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), paint);
-    }
-    for (double j = 0; j < size.height; j += 30) {
-      canvas.drawLine(Offset(0, j), Offset(size.width, j), paint);
-    }
+  double _distanceKm(double lat1, double lng1, double lat2, double lng2) {
+    const earthRadiusKm = 6371.0;
+    final dLat = _degToRad(lat2 - lat1);
+    final dLng = _degToRad(lng2 - lng1);
+    final a =
+        sin(dLat / 2) * sin(dLat / 2) +
+        cos(_degToRad(lat1)) *
+            cos(_degToRad(lat2)) *
+            sin(dLng / 2) *
+            sin(dLng / 2);
+    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
+    return earthRadiusKm * c;
   }
 
-  @override
-  bool shouldRepaint(_) => false;
-}
-
-// Marker triangle tip painter
-class _MarkerTrianglePainter extends CustomPainter {
-  final Color color;
-  _MarkerTrianglePainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final path = Path()
-      ..moveTo(size.width / 2, size.height)
-      ..lineTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_) => false;
+  double _degToRad(double degree) => degree * (pi / 180);
 }

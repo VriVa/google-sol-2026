@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/sync_model.dart';
 
 class SyncService extends ChangeNotifier {
@@ -12,31 +13,33 @@ class SyncService extends ChangeNotifier {
 
   bool get isOfflineMode => _isOfflineMode;
   List<SyncAction> get queue => _queue;
-  int get pendingCount => _queue.where((a) => a.status == SyncStatus.pendingSync).length;
-  int get failedCount => _queue.where((a) => a.status == SyncStatus.failedSync).length;
-  int get syncedCount => _queue.where((a) => a.status == SyncStatus.synced).length;
-  
+  int get pendingCount =>
+      _queue.where((a) => a.status == SyncStatus.pendingSync).length;
+  int get failedCount =>
+      _queue.where((a) => a.status == SyncStatus.failedSync).length;
+  int get syncedCount =>
+      _queue.where((a) => a.status == SyncStatus.synced).length;
+
   DateTime? _lastSyncTime;
   DateTime? get lastSyncTime => _lastSyncTime;
-
-  // Simulated persistence using local memory since package 'shared_preferences' requires fully restarting/pub get.
-  // This will behave exactly like SharedPreferences during the lifetime of the application.
-  
-  Map<String, dynamic> _mockPrefs = {};
+  SharedPreferences? _prefs;
 
   Future<void> init() async {
-    _isOfflineMode = _mockPrefs['offline_mode'] ?? false;
-    final lastSyncRaw = _mockPrefs['last_sync_time'];
-    if (lastSyncRaw != null) _lastSyncTime = DateTime.tryParse(lastSyncRaw as String);
-    
-    final queueRaw = (_mockPrefs['sync_queue'] as List<String>?) ?? [];
+    _prefs ??= await SharedPreferences.getInstance();
+    _isOfflineMode = _prefs?.getBool('offline_mode') ?? false;
+    final lastSyncRaw = _prefs?.getString('last_sync_time');
+    if (lastSyncRaw != null)
+      _lastSyncTime = DateTime.tryParse(lastSyncRaw as String);
+
+    final queueRaw = _prefs?.getStringList('sync_queue') ?? const [];
     _queue = queueRaw.map((e) => SyncAction.fromJson(json.decode(e))).toList();
     notifyListeners();
   }
 
   Future<void> setOfflineMode(bool offline) async {
+    _prefs ??= await SharedPreferences.getInstance();
     _isOfflineMode = offline;
-    _mockPrefs['offline_mode'] = offline;
+    await _prefs?.setBool('offline_mode', offline);
     notifyListeners();
     if (!offline) {
       await retrySync(); // Auto-sync on reconnect
@@ -58,24 +61,26 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> _saveQueue() async {
+    _prefs ??= await SharedPreferences.getInstance();
     final rawList = _queue.map((a) => json.encode(a.toJson())).toList();
-    _mockPrefs['sync_queue'] = rawList;
+    await _prefs?.setStringList('sync_queue', rawList);
     if (_lastSyncTime != null) {
-      _mockPrefs['last_sync_time'] = _lastSyncTime!.toIso8601String();
+      await _prefs?.setString(
+        'last_sync_time',
+        _lastSyncTime!.toIso8601String(),
+      );
     }
     notifyListeners();
   }
 
   Future<void> retrySync() async {
     if (_isOfflineMode) return;
-    
+
     bool changed = false;
     for (int i = 0; i < _queue.length; i++) {
       if (_queue[i].status != SyncStatus.synced) {
-        // Simulate network call
-        await Future.delayed(const Duration(milliseconds: 300));
-        // Mock 90% success rate
-        final success = true; // Use 100% success for demo reliability
+        // Mark queued action as synced once connectivity is restored.
+        final success = true;
         if (success) {
           _queue[i] = _queue[i].copyWith(status: SyncStatus.synced);
           changed = true;

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../core/app_routes.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
-import '../widgets/widgets.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -18,19 +17,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final List<Map<String, dynamic>> _pages = [
     {
       'title': 'Report Community Needs',
-      'subtitle': 'Easily report emergencies, resource shortages, or situations requiring immediate attention in your area.',
+      'subtitle':
+          'Easily report emergencies, resource shortages, or situations requiring immediate attention in your area.',
       'icon': Icons.campaign_rounded,
       'color': AppTheme.warning,
     },
     {
       'title': 'Find Nearby Volunteer Tasks',
-      'subtitle': 'Our smart matching connects you with nearby NGO tasks that fit your specific skills and availability.',
+      'subtitle':
+          'Our smart matching connects you with nearby NGO tasks that fit your specific skills and availability.',
       'icon': Icons.map_rounded,
       'color': AppTheme.info,
     },
     {
       'title': 'Track Real Impact',
-      'subtitle': 'Build your Impact Passport, track the lives you\'ve touched, and earn badges for your contributions.',
+      'subtitle':
+          'Build your Impact Passport, track the lives you\'ve touched, and earn badges for your contributions.',
       'icon': Icons.workspace_premium_rounded,
       'color': AppTheme.primaryGreen,
     },
@@ -42,8 +44,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _completeOnboarding() {
-    AppState().completeOnboarding();
+  Future<void> _completeOnboarding() async {
+    await AppState().completeOnboarding();
+    if (!mounted) return;
     Navigator.pushReplacementNamed(context, AppRoutes.login);
   }
 
@@ -59,10 +62,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               alignment: Alignment.topRight,
               child: TextButton(
                 onPressed: _completeOnboarding,
-                child: const Text('Skip', style: TextStyle(color: AppTheme.greyDark)),
+                child: const Text(
+                  'Skip',
+                  style: TextStyle(color: AppTheme.greyDark),
+                ),
               ),
             ),
-            
+
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
@@ -119,12 +125,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
             ),
-            
+
             // Bottom controls
             Padding(
               padding: const EdgeInsets.all(24.0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   // Progress dots
                   Row(
@@ -136,18 +143,39 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         height: 8,
                         width: _currentPage == index ? 24 : 8,
                         decoration: BoxDecoration(
-                          color: _currentPage == index ? AppTheme.primaryGreen : AppTheme.greyLight,
+                          color: _currentPage == index
+                              ? AppTheme.primaryGreen
+                              : AppTheme.greyLight,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
                     ),
                   ),
-                  
+
                   // Next / Get Started button
                   _currentPage == _pages.length - 1
-                      ? CustomButton(
-                          label: 'Get Started',
-                          onPressed: _completeOnboarding,
+                      ? SizedBox(
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: _completeOnboarding,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primaryGreen,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const Text(
+                              'Get Started',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         )
                       : TextButton(
                           onPressed: () {
@@ -158,9 +186,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           },
                           child: const Row(
                             children: [
-                              Text('Next', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.primaryGreen)),
+                              Text(
+                                'Next',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.primaryGreen,
+                                ),
+                              ),
                               SizedBox(width: 4),
-                              Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.primaryGreen),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 18,
+                                color: AppTheme.primaryGreen,
+                              ),
                             ],
                           ),
                         ),

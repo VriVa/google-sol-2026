@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import '../models/report_model.dart';
 import '../models/task_model.dart';
 import '../models/user_model.dart';
-import '../services/mock_auth_service.dart';
+import '../services/app_state.dart';
+import '../services/ai_service.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import '../utils/app_utils.dart';
@@ -18,6 +20,14 @@ class NgoAdminDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = AppState();
+    final volunteers = state.users
+        .where((user) => user.role == UserRole.volunteer)
+        .toList();
+    final reports = state.reports;
+    final tasks = state.tasks;
+    final categoryCounts = _categoryCounts(reports);
+
     return Scaffold(
       backgroundColor: AppTheme.offWhite,
       appBar: AppBar(
@@ -41,317 +51,372 @@ class NgoAdminDashboardScreen extends StatelessWidget {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.primaryGreenDark, AppTheme.primaryGreenLight],
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Asha Foundation',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Admin Portal · Mumbai Branch',
-                        style: TextStyle(fontSize: 12, color: Colors.white70),
-                      ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      AppTheme.primaryGreenDark,
+                      AppTheme.primaryGreenLight,
                     ],
                   ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.admin_panel_settings, color: Colors.white, size: 28),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Overview Analytics
-            SectionHeader(
-              title: 'Overview',
-              icon: Icons.bar_chart_rounded,
-            ),
-            GridView.count(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: 1.6,
-              children: [
-                StatCard(
-                  title: 'Total Reports',
-                  value: '${dummyReports.length}',
-                  icon: Icons.article,
-                  color: AppTheme.info,
-                  subtitle: '+2 today',
-                ),
-                StatCard(
-                  title: 'Open Tasks',
-                  value: '${dummyTasks.where((t) => t.status == TaskStatus.open).length}',
-                  icon: Icons.pending_actions,
-                  color: AppTheme.urgencyHigh,
-                  subtitle: 'Needs action',
-                ),
-                StatCard(
-                  title: 'Active Volunteers',
-                  value: '${dummyVolunteers.length}',
-                  icon: Icons.people,
-                  color: AppTheme.primaryGreen,
-                  subtitle: 'Available',
-                ),
-                StatCard(
-                  title: 'Resolved',
-                  value: '${dummyReports.where((r) => r.status == ReportStatus.resolved).length}',
-                  icon: Icons.check_circle,
-                  color: AppTheme.success,
-                  subtitle: 'This week',
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // Reports by Category Chart placeholder
-            SectionHeader(
-              title: 'Reports by Category',
-              icon: Icons.pie_chart,
-            ),
-            Container(
-              height: 220,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: Column(
-                children: [
-                  // TODO: Replace with fl_chart PieChart or BarChart
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _fakeBar('Food', 0.4, AppTheme.urgencyMedium),
-                        _fakeBar('Medical', 0.7, AppTheme.urgencyHigh),
-                        _fakeBar('Flood', 0.9, AppTheme.urgencyCritical),
-                        _fakeBar('Education', 0.5, AppTheme.info),
-                        _fakeBar('Shelter', 0.6, AppTheme.primaryGreen),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '// TODO: Integrate fl_chart BarChart',
-                    style: TextStyle(fontSize: 10, color: AppTheme.greyMid),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Urgent Cases
-            SectionHeader(
-              title: 'Urgent Cases',
-              icon: Icons.priority_high,
-              actionLabel: 'View All',
-              onAction: () => Navigator.push(
-                context,
-                AppUtils.slideRoute(const ReportsListScreen()),
-              ),
-            ),
-            ...dummyReports
-                .where((r) =>
-                    r.urgency == UrgencyLevel.critical && r.status != ReportStatus.resolved)
-                .map(
-                  (r) => Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.urgencyCritical.withOpacity(0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.urgencyCritical.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.warning_rounded, color: AppTheme.urgencyCritical, size: 20),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                r.title,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                '${r.affectedPeople} affected · ${r.location}',
-                                style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            // TODO: AI volunteer matching
-                            AppUtils.showSuccess(context, 'Assigning volunteers...');
-                          },
-                          child: const Text('Assign'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            const SizedBox(height: 20),
-
-            // Volunteer Availability
-            SectionHeader(
-              title: 'Volunteer Availability',
-              icon: Icons.people_rounded,
-            ),
-            ...dummyVolunteers.map((v) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: AppTheme.surfaceGreen,
-                      child: Text(
-                        v.name.substring(0, 1),
-                        style: const TextStyle(
-                          color: AppTheme.primaryGreen,
-                          fontWeight: FontWeight.w700,
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Asha Foundation',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
                         ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Admin Portal · Mumbai Branch',
+                          style: TextStyle(fontSize: 12, color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.admin_panel_settings,
+                        color: Colors.white,
+                        size: 28,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Overview Analytics
+              SectionHeader(title: 'Overview', icon: Icons.bar_chart_rounded),
+              GridView.count(
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                childAspectRatio: 1.6,
+                children: [
+                  StatCard(
+                    title: 'Total Reports',
+                    value: '${reports.length}',
+                    icon: Icons.article,
+                    color: AppTheme.info,
+                    subtitle: '+2 today',
+                  ),
+                  StatCard(
+                    title: 'Open Tasks',
+                    value:
+                        '${tasks.where((task) => task.status == TaskStatus.open).length}',
+                    icon: Icons.pending_actions,
+                    color: AppTheme.urgencyHigh,
+                    subtitle: 'Needs action',
+                  ),
+                  StatCard(
+                    title: 'Active Volunteers',
+                    value: '${volunteers.length}',
+                    icon: Icons.people,
+                    color: AppTheme.primaryGreen,
+                    subtitle: 'Available',
+                  ),
+                  StatCard(
+                    title: 'Resolved',
+                    value:
+                        '${reports.where((report) => report.status == ReportStatus.resolved).length}',
+                    icon: Icons.check_circle,
+                    color: AppTheme.success,
+                    subtitle: 'This week',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Reports by Category Chart
+              SectionHeader(
+                title: 'Reports by Category',
+                icon: Icons.pie_chart,
+              ),
+              Container(
+                height: 220,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+                child: Column(
+                  children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: _categoryBars(categoryCounts),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Urgent Cases
+              SectionHeader(
+                title: 'Urgent Cases',
+                icon: Icons.priority_high,
+                actionLabel: 'View All',
+                onAction: () => Navigator.push(
+                  context,
+                  AppUtils.slideRoute(const ReportsListScreen()),
+                ),
+              ),
+              ...reports
+                  .where(
+                    (report) =>
+                        report.urgency == UrgencyLevel.critical &&
+                        report.status != ReportStatus.resolved,
+                  )
+                  .map(
+                    (r) => Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.urgencyCritical.withOpacity(0.3),
+                        ),
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            v.name,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppTheme.urgencyCritical.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.warning_rounded,
+                              color: AppTheme.urgencyCritical,
+                              size: 20,
+                            ),
                           ),
-                          Text(
-                            '${v.availability} · ${v.skills.first}',
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  r.title,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  '${r.affectedPeople} affected · ${r.location}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              await _assignBestVolunteer(
+                                context: context,
+                                report: r,
+                                tasks: tasks,
+                                volunteers: volunteers,
+                              );
+                            },
+                            child: const Text('Assign'),
                           ),
                         ],
                       ),
                     ),
-                    Container(
-                      height: 8,
-                      width: 8,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.primaryGreen,
-                        shape: BoxShape.circle,
+                  ),
+              const SizedBox(height: 20),
+
+              // Volunteer Availability
+              SectionHeader(
+                title: 'Volunteer Availability',
+                icon: Icons.people_rounded,
+              ),
+              ...volunteers.map((v) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor: AppTheme.surfaceGreen,
+                        child: Text(
+                          v.name.substring(0, 1),
+                          style: const TextStyle(
+                            color: AppTheme.primaryGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Text(
-                      'Available',
-                      style: TextStyle(fontSize: 11, color: AppTheme.primaryGreen, fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                ),
-              );
-            }),
-            const SizedBox(height: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              v.name,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${v.availability} · ${v.skills.first}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        height: 8,
+                        width: 8,
+                        decoration: const BoxDecoration(
+                          color: AppTheme.primaryGreen,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Text(
+                        'Available',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.primaryGreen,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 20),
 
-            // Branch Activity
-            SectionHeader(
-              title: 'Branch Activity',
-              icon: Icons.apartment,
-            ),
-            _branchCard('Mumbai Central', 12, 8, 4),
-            _branchCard('Bandra West', 8, 5, 3),
-            _branchCard('Dharavi', 15, 10, 5),
-            const SizedBox(height: 20),
+              // Branch Activity
+              SectionHeader(title: 'Branch Activity', icon: Icons.apartment),
+              _branchCard('Mumbai Central', 12, 8, 4),
+              _branchCard('Bandra West', 8, 5, 3),
+              _branchCard('Dharavi', 15, 10, 5),
+              const SizedBox(height: 20),
 
-            CustomButton(
-              label: 'Assign Volunteers to Cases',
-              icon: Icons.supervisor_account,
-              onPressed: () {
-                // TODO: AI-based automated volunteer assignment
-                AppUtils.showSuccess(context, 'AI assignment initiated!');
-              },
-            ),
-            const SizedBox(height: 12),
-            const Divider(),
-            const SizedBox(height: 12),
-            // Logout button
-            GestureDetector(
-              onTap: () => _confirmLogout(context),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                decoration: BoxDecoration(
-                  color: AppTheme.urgencyCritical.withOpacity(0.06),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppTheme.urgencyCritical.withOpacity(0.25),
-                    width: 1.5,
+              CustomButton(
+                label: 'Assign Volunteers to Cases',
+                icon: Icons.supervisor_account,
+                onPressed: () async {
+                  final urgent = reports
+                      .where(
+                        (report) =>
+                            report.status != ReportStatus.resolved &&
+                            report.urgency.index >= UrgencyLevel.high.index,
+                      )
+                      .toList();
+
+                  var assigned = 0;
+                  for (final report in urgent) {
+                    final ok = await _assignBestVolunteer(
+                      context: context,
+                      report: report,
+                      tasks: tasks,
+                      volunteers: volunteers,
+                      showToast: false,
+                    );
+                    if (ok) assigned++;
+                  }
+
+                  if (assigned == 0) {
+                    AppUtils.showError(
+                      context,
+                      'No eligible open urgent cases could be auto-assigned.',
+                    );
+                    return;
+                  }
+
+                  AppUtils.showSuccess(
+                    context,
+                    'Auto-assigned volunteers to $assigned urgent case(s).',
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              const Divider(),
+              const SizedBox(height: 12),
+              // Logout button
+              GestureDetector(
+                onTap: () => _confirmLogout(context),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.urgencyCritical.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppTheme.urgencyCritical.withOpacity(0.25),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.logout_rounded,
+                        color: AppTheme.urgencyCritical,
+                        size: 18,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Log Out',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.urgencyCritical,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.logout_rounded, color: AppTheme.urgencyCritical, size: 18),
-                    SizedBox(width: 8),
-                    Text(
-                      'Log Out',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.urgencyCritical,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            ),
-            const SizedBox(height: 32),
-          ],
+              const SizedBox(height: 32),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -363,7 +428,11 @@ class NgoAdminDashboardScreen extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Row(
           children: [
-            Icon(Icons.logout_rounded, color: AppTheme.urgencyCritical, size: 22),
+            Icon(
+              Icons.logout_rounded,
+              color: AppTheme.urgencyCritical,
+              size: 22,
+            ),
             SizedBox(width: 8),
             Text('Log Out', style: TextStyle(fontWeight: FontWeight.w700)),
           ],
@@ -380,11 +449,13 @@ class NgoAdminDashboardScreen extends StatelessWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.urgencyCritical,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              MockAuthService().logout();
+              await AuthService().logout();
               if (ctx.mounted) {
                 Navigator.pushAndRemoveUntil(
                   ctx,
@@ -405,26 +476,129 @@ class NgoAdminDashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _fakeBar(String label, double fill, Color color) {
+  List<Widget> _categoryBars(Map<String, int> counts) {
+    final items = [
+      ('Food', AppTheme.urgencyMedium),
+      ('Medical', AppTheme.urgencyHigh),
+      ('Flood Relief', AppTheme.urgencyCritical),
+      ('Education', AppTheme.info),
+      ('Shelter', AppTheme.primaryGreen),
+    ];
+
+    final maxValue = counts.values.fold<int>(0, (max, val) => val > max ? val : max);
+    final safeMax = maxValue == 0 ? 1 : maxValue;
+
+    return items
+        .map(
+          (entry) => _bar(
+            entry.$1,
+            (counts[entry.$1] ?? 0) / safeMax,
+            counts[entry.$1] ?? 0,
+            entry.$2,
+          ),
+        )
+        .toList();
+  }
+
+  Map<String, int> _categoryCounts(List<ReportModel> reports) {
+    final map = <String, int>{
+      'Food': 0,
+      'Medical': 0,
+      'Flood Relief': 0,
+      'Education': 0,
+      'Shelter': 0,
+    };
+    for (final report in reports) {
+      map[report.categoryLabel] = (map[report.categoryLabel] ?? 0) + 1;
+    }
+    return map;
+  }
+
+  Widget _bar(String label, double fill, int count, Color color) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         Text(
-          '${(fill * 10).toInt()}',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+          '$count',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
         ),
         const SizedBox(height: 4),
         AnimatedContainer(
           duration: const Duration(milliseconds: 800),
           width: 32,
-          height: 120 * fill,
+          height: (120 * fill).clamp(8, 120),
           decoration: BoxDecoration(
             color: color.withOpacity(0.8),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
           ),
         ),
         const SizedBox(height: 6),
+
+      Future<bool> _assignBestVolunteer({
+        required BuildContext context,
+        required ReportModel report,
+        required List<TaskModel> tasks,
+        required List<UserModel> volunteers,
+        bool showToast = true,
+      }) async {
+        final task = tasks.where((t) => t.linkedReportId == report.id).firstOrNull;
+        if (task == null) {
+          if (showToast) {
+            AppUtils.showError(context, 'No task found for this report.');
+          }
+          return false;
+        }
+
+        if (task.status == TaskStatus.completed || task.status == TaskStatus.verified) {
+          if (showToast) {
+            AppUtils.showError(context, 'Task is already completed.');
+          }
+          return false;
+        }
+
+        if (task.latitude == null || task.longitude == null) {
+          if (showToast) {
+            AppUtils.showError(context, 'Task location missing for smart assignment.');
+          }
+          return false;
+        }
+
+        final matches = await AIService().matchVolunteersToTask(
+          taskId: task.id,
+          requiredSkills: [task.requiredSkill],
+          taskLat: task.latitude!,
+          taskLng: task.longitude!,
+        );
+        if (matches.isEmpty) {
+          if (showToast) {
+            AppUtils.showError(context, 'No matching volunteers found.');
+          }
+          return false;
+        }
+
+        final selected = volunteers.where((v) => v.id == matches.first).firstOrNull;
+        if (selected == null) {
+          if (showToast) {
+            AppUtils.showError(context, 'Matched volunteer is not available in roster.');
+          }
+          return false;
+        }
+
+        AppState().reassignTask(task.id, selected.id, selected.name);
+        if (showToast) {
+          AppUtils.showSuccess(context, 'Assigned ${selected.name} to "${report.title}".');
+        }
+        return true;
+      }
         Text(
+
+    extension<T> on Iterable<T> {
+      T? get firstOrNull => isEmpty ? null : first;
+    }
           label,
           style: const TextStyle(fontSize: 9, color: AppTheme.textSecondary),
         ),
@@ -443,16 +617,29 @@ class NgoAdminDashboardScreen extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.location_city, color: AppTheme.primaryGreen, size: 20),
+          const Icon(
+            Icons.location_city,
+            color: AppTheme.primaryGreen,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(branch, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(
+                  branch,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 Text(
                   '$total total · $resolved resolved · $pending pending',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -473,4 +660,3 @@ class NgoAdminDashboardScreen extends StatelessWidget {
     );
   }
 }
-

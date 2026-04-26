@@ -1,12 +1,8 @@
-// Login Screen — clean hackathon demo version
-// Two big action buttons, nothing else needed
+// Login Screen — account creation entry point
 
 import 'package:flutter/material.dart';
 
-import '../services/mock_auth_service.dart';
 import '../theme/app_theme.dart';
-import 'home_dashboard_screen.dart';
-import 'ngo_admin_dashboard_screen.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -18,20 +14,22 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
-  bool _loadingVolunteer = false;
-  bool _loadingAdmin     = false;
-
   late final AnimationController _ac;
-  late final Animation<double>   _fade;
-  late final Animation<Offset>   _slide;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
 
   @override
   void initState() {
     super.initState();
-    _ac    = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
-    _fade  = CurvedAnimation(parent: _ac, curve: Curves.easeOut);
-    _slide = Tween<Offset>(begin: const Offset(0, 0.12), end: Offset.zero)
-        .animate(CurvedAnimation(parent: _ac, curve: Curves.easeOutCubic));
+    _ac = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+    _fade = CurvedAnimation(parent: _ac, curve: Curves.easeOut);
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.12),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _ac, curve: Curves.easeOutCubic));
     _ac.forward();
   }
 
@@ -39,47 +37,6 @@ class _LoginScreenState extends State<LoginScreen>
   void dispose() {
     _ac.dispose();
     super.dispose();
-  }
-
-  void _go(Widget screen) {
-    Navigator.pushAndRemoveUntil(
-      context,
-      PageRouteBuilder(
-        pageBuilder:        (_, __, ___) => screen,
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
-        transitionDuration: const Duration(milliseconds: 350),
-      ),
-      (_) => false,
-    );
-  }
-
-  Future<void> _loginVolunteer() async {
-    setState(() => _loadingVolunteer = true);
-    final user = await MockAuthService().quickLoginAsVolunteer();
-    if (!mounted) return;
-    setState(() => _loadingVolunteer = false);
-    _go(const HomeDashboardScreen());
-    _snack('Welcome, ${user.name.split(' ').first}! 👋', AppTheme.primaryGreen);
-  }
-
-  Future<void> _loginAdmin() async {
-    setState(() => _loadingAdmin = true);
-    final user = await MockAuthService().quickLoginAsAdmin();
-    if (!mounted) return;
-    setState(() => _loadingAdmin = false);
-    _go(const NgoAdminDashboardScreen());
-    _snack('Welcome, ${user.name.split(' ').first}! 👋', AppTheme.primaryGreenDark);
-  }
-
-  void _snack(String msg, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-      backgroundColor: color,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      duration: const Duration(seconds: 2),
-    ));
   }
 
   @override
@@ -116,7 +73,9 @@ class _LoginScreenState extends State<LoginScreen>
                         color: Colors.white.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(
-                            color: Colors.white.withOpacity(0.35), width: 2),
+                          color: Colors.white.withOpacity(0.35),
+                          width: 2,
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.15),
@@ -126,8 +85,11 @@ class _LoginScreenState extends State<LoginScreen>
                         ],
                       ),
                       child: const Center(
-                        child: Icon(Icons.volunteer_activism,
-                            size: 48, color: Colors.white),
+                        child: Icon(
+                          Icons.volunteer_activism,
+                          size: 48,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -157,66 +119,95 @@ class _LoginScreenState extends State<LoginScreen>
                     _statsStrip(),
                     const SizedBox(height: 32),
 
-                    // ── Demo buttons ─────────────────────────────────────────
+                    // ── Account type buttons ────────────────────────────────
                     _demoButton(
-                      label: 'Continue as Volunteer',
+                      label: 'Create Volunteer Account',
                       subtitle: 'Access field tasks, reports & impact tracker',
                       icon: Icons.person_rounded,
-                      isLoading: _loadingVolunteer,
-                      disabled: _loadingAdmin,
+                      isLoading: false,
+                      disabled: false,
                       filled: true,
-                      onTap: _loginVolunteer,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const SignupScreen(initialRole: 'Volunteer'),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 14),
                     _demoButton(
-                      label: 'Continue as NGO Admin',
-                      subtitle: 'Manage volunteers, assign tasks & view analytics',
+                      label: 'Create NGO Admin Account',
+                      subtitle:
+                          'Manage volunteers, assign tasks & view analytics',
                       icon: Icons.admin_panel_settings_rounded,
-                      isLoading: _loadingAdmin,
-                      disabled: _loadingVolunteer,
+                      isLoading: false,
+                      disabled: false,
                       filled: false,
-                      onTap: _loginAdmin,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const SignupScreen(initialRole: 'NGO Admin'),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
 
                     // ── Divider + signup ─────────────────────────────────────
-                    Row(children: [
-                      Expanded(child: Divider(color: Colors.white.withOpacity(0.2))),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text('or',
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Divider(color: Colors.white.withOpacity(0.2)),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'or',
                             style: TextStyle(
-                                color: Colors.white.withOpacity(0.5),
-                                fontSize: 12)),
-                      ),
-                      Expanded(child: Divider(color: Colors.white.withOpacity(0.2))),
-                    ]),
+                              color: Colors.white.withOpacity(0.5),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Divider(color: Colors.white.withOpacity(0.2)),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 16),
 
                     GestureDetector(
-                      onTap: (_loadingVolunteer || _loadingAdmin)
-                          ? null
-                          : () => Navigator.push(context,
-                              MaterialPageRoute(builder: (_) => const SignupScreen())),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const SignupScreen()),
+                      ),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         decoration: BoxDecoration(
-                          border: Border.all(color: Colors.white.withOpacity(0.35)),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.35),
+                          ),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.person_add_outlined,
-                                size: 18, color: Colors.white.withOpacity(0.8)),
+                            Icon(
+                              Icons.person_add_outlined,
+                              size: 18,
+                              color: Colors.white.withOpacity(0.8),
+                            ),
                             const SizedBox(width: 8),
-                            Text('Create a New Account',
+                            Text(
+                              'Create a New Account',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.white.withOpacity(0.8),
-                              )),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -224,19 +215,25 @@ class _LoginScreenState extends State<LoginScreen>
 
                     const SizedBox(height: 24),
 
-                    // ── Hackathon note ───────────────────────────────────────
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(Icons.info_outline,
-                          size: 13, color: Colors.white.withOpacity(0.45)),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Hackathon Demo — No real backend required',
-                        style: TextStyle(
-                          fontSize: 11,
+                    // ── App note ─────────────────────────────────────────────
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 13,
                           color: Colors.white.withOpacity(0.45),
                         ),
-                      ),
-                    ]),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Create an account to continue',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withOpacity(0.45),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 20),
                   ],
                 ),
@@ -262,11 +259,11 @@ class _LoginScreenState extends State<LoginScreen>
         children: [
           _stat('2,400+', 'Volunteers'),
           _vertDiv(),
-          _stat('180+',   'NGOs'),
+          _stat('180+', 'NGOs'),
           _vertDiv(),
           _stat('12,000', 'Families Helped'),
           _vertDiv(),
-          _stat('98%',    'Satisfaction'),
+          _stat('98%', 'Satisfaction'),
         ],
       ),
     );
@@ -275,26 +272,29 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _stat(String value, String label) {
     return Column(
       children: [
-        Text(value,
-            style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-                color: Colors.white)),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(label,
-            style: TextStyle(
-                fontSize: 9,
-                color: Colors.white.withOpacity(0.65),
-                fontWeight: FontWeight.w500)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 9,
+            color: Colors.white.withOpacity(0.65),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _vertDiv() => Container(
-        height: 28,
-        width: 1,
-        color: Colors.white.withOpacity(0.2),
-      );
+  Widget _vertDiv() =>
+      Container(height: 28, width: 1, color: Colors.white.withOpacity(0.2));
 
   // ── Demo action button ────────────────────────────────────────────────────
   Widget _demoButton({
@@ -320,7 +320,9 @@ class _LoginScreenState extends State<LoginScreen>
             color: filled ? Colors.white : Colors.white.withOpacity(0.12),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: filled ? Colors.transparent : Colors.white.withOpacity(0.5),
+              color: filled
+                  ? Colors.transparent
+                  : Colors.white.withOpacity(0.5),
               width: 1.5,
             ),
             boxShadow: filled
@@ -329,7 +331,7 @@ class _LoginScreenState extends State<LoginScreen>
                       color: Colors.black.withOpacity(0.12),
                       blurRadius: 16,
                       offset: const Offset(0, 6),
-                    )
+                    ),
                   ]
                 : null,
           ),
@@ -357,11 +359,13 @@ class _LoginScreenState extends State<LoginScreen>
                                 : Colors.white,
                           ),
                         )
-                      : Icon(icon,
+                      : Icon(
+                          icon,
                           color: filled
                               ? AppTheme.primaryGreenDark
                               : Colors.white,
-                          size: 24),
+                          size: 24,
+                        ),
                 ),
               ),
               const SizedBox(width: 14),

@@ -1,12 +1,12 @@
 // Home Dashboard Screen with Bottom Navigation
-// Firebase Integration: Replace dummy data with real-time Firestore streams
+// Dashboard screen for summary stats and quick actions.
 // AI Integration: Priority scoring / recommendation engine to surface urgent cases
 
 import 'package:flutter/material.dart';
 import '../models/report_model.dart';
 import '../models/task_model.dart';
 import '../models/user_model.dart';
-import '../services/mock_auth_service.dart';
+import '../services/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import '../utils/app_utils.dart';
@@ -48,11 +48,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final state = AppState();
+    final displayName = state.currentUser?.name ?? 'Volunteer';
+
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _pages,
-      ),
+      body: IndexedStack(index: _currentIndex, children: _pages),
       floatingActionButton: _currentIndex == 0
           ? FloatingActionButton.extended(
               onPressed: () {
@@ -75,7 +75,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.white,
-        border: const Border(top: BorderSide(color: Color(0xFFE5E7EB), width: 1)),
+        border: const Border(
+          top: BorderSide(color: Color(0xFFE5E7EB), width: 1),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -88,9 +90,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         child: Row(
           children: [
             _navItem(0, Icons.home_rounded, Icons.home_outlined, 'Home'),
-            _navItem(1, Icons.article_rounded, Icons.article_outlined, 'Reports'),
+            _navItem(
+              1,
+              Icons.article_rounded,
+              Icons.article_outlined,
+              'Reports',
+            ),
             _navItem(2, Icons.map_rounded, Icons.map_outlined, 'Map'),
-            _navItem(3, Icons.task_alt_rounded, Icons.task_alt_outlined, 'Tasks'),
+            _navItem(
+              3,
+              Icons.task_alt_rounded,
+              Icons.task_alt_outlined,
+              'Tasks',
+            ),
             _navItem(4, Icons.person_rounded, Icons.person_outlined, 'Profile'),
           ],
         ),
@@ -98,7 +110,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     );
   }
 
-  Widget _navItem(int index, IconData activeIcon, IconData inactiveIcon, String label) {
+  Widget _navItem(
+    int index,
+    IconData activeIcon,
+    IconData inactiveIcon,
+    String label,
+  ) {
     final isActive = _currentIndex == index;
     return Expanded(
       child: GestureDetector(
@@ -111,7 +128,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             children: [
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: isActive ? AppTheme.surfaceGreen : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
@@ -149,10 +169,17 @@ class _HomeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Read from MockAuthService singleton — no Provider needed
-    final mock = MockAuthService();
-    final name = mock.currentUser?.name ?? dummyCurrentUser.name;
-    final user = dummyCurrentUser.copyWith(name: name);
+    final state = AppState();
+    final displayName = state.currentUser?.name ?? 'Volunteer';
+    final recentReports = state.reports.take(3).toList();
+    final nearbyTasks = state.tasks
+        .where(
+          (task) =>
+              task.urgency == UrgencyLevel.critical ||
+              task.urgency == UrgencyLevel.high,
+        )
+        .take(2)
+        .toList();
 
     return Scaffold(
       backgroundColor: AppTheme.offWhite,
@@ -162,80 +189,77 @@ class _HomeTab extends StatelessWidget {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            _buildAppBar(context, user),
+            _buildAppBar(context, displayName),
             SliverPadding(
               padding: const EdgeInsets.all(16),
               sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                // Search Bar
-                _buildSearchBar(context),
-                const SizedBox(height: 20),
+                delegate: SliverChildListDelegate([
+                  // Search Bar
+                  _buildSearchBar(context),
+                  const SizedBox(height: 20),
 
-                // Stats Section
-                SectionHeader(
-                  title: 'Overview',
-                  icon: Icons.bar_chart_rounded,
-                ),
-                _buildStatsGrid(context),
-                const SizedBox(height: 20),
-
-                // Announcements
-                SectionHeader(
-                  title: 'NGO Announcements',
-                  icon: Icons.campaign,
-                  actionLabel: 'View All',
-                ),
-                _buildAnnouncements(),
-                const SizedBox(height: 20),
-
-                // Recent Reports
-                SectionHeader(
-                  title: 'Recent Reports',
-                  icon: Icons.report_problem_outlined,
-                  actionLabel: 'View All',
-                  onAction: () => onNavChange(1),
-                ),
-                ...dummyReports.take(3).map(
-                  (r) => ReportCard(
-                    report: r,
-                    compact: true,
-                    onTap: () => Navigator.push(
-                      context,
-                      AppUtils.slideRoute(ReportDetailScreen(report: r)),
-                    ),
+                  // Stats Section
+                  SectionHeader(
+                    title: 'Overview',
+                    icon: Icons.bar_chart_rounded,
                   ),
-                ),
-                const SizedBox(height: 20),
+                  _buildStatsGrid(context),
+                  const SizedBox(height: 20),
 
-                // Urgent Nearby Tasks
-                SectionHeader(
-                  title: 'Nearby Urgent Tasks',
-                  icon: Icons.location_on,
-                  actionLabel: 'View All',
-                  onAction: () => onNavChange(3),
-                ),
-                ...dummyTasks
-                    .where((t) =>
-                        t.urgency == UrgencyLevel.critical || t.urgency == UrgencyLevel.high)
-                    .take(2)
-                    .map(
-                      (t) => TaskCard(
-                        task: t,
-                        onAccept: () => AppUtils.showSuccess(context, 'Task accepted!'),
-                        onTap: () {},
+                  // Announcements
+                  SectionHeader(
+                    title: 'NGO Announcements',
+                    icon: Icons.campaign,
+                    actionLabel: 'View All',
+                  ),
+                  _buildAnnouncements(),
+                  const SizedBox(height: 20),
+
+                  // Recent Reports
+                  SectionHeader(
+                    title: 'Recent Reports',
+                    icon: Icons.report_problem_outlined,
+                    actionLabel: 'View All',
+                    onAction: () => onNavChange(1),
+                  ),
+                  ...recentReports.map(
+                    (r) => ReportCard(
+                      report: r,
+                      compact: true,
+                      onTap: () => Navigator.push(
+                        context,
+                        AppUtils.slideRoute(ReportDetailScreen(report: r)),
                       ),
                     ),
-                const SizedBox(height: 80),
-              ]),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Urgent Nearby Tasks
+                  SectionHeader(
+                    title: 'Nearby Urgent Tasks',
+                    icon: Icons.location_on,
+                    actionLabel: 'View All',
+                    onAction: () => onNavChange(3),
+                  ),
+                  ...nearbyTasks.map(
+                    (t) => TaskCard(
+                      task: t,
+                      onAccept: () =>
+                          AppUtils.showSuccess(context, 'Task accepted!'),
+                      onTap: () {},
+                    ),
+                  ),
+                  const SizedBox(height: 80),
+                ]),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildAppBar(BuildContext context, UserModel user) {
+  Widget _buildAppBar(BuildContext context, String displayName) {
     return SliverAppBar(
       backgroundColor: AppTheme.white,
       floating: true,
@@ -253,12 +277,19 @@ class _HomeTab extends StatelessWidget {
               width: 42,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [AppTheme.primaryGreenDark, AppTheme.primaryGreenLight],
+                  colors: [
+                    AppTheme.primaryGreenDark,
+                    AppTheme.primaryGreenLight,
+                  ],
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Center(
-                child: Icon(Icons.volunteer_activism, size: 20, color: Colors.white),
+                child: Icon(
+                  Icons.volunteer_activism,
+                  size: 20,
+                  color: Colors.white,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -268,7 +299,7 @@ class _HomeTab extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Hello, ${user.name.split(' ').first}! 👋',
+                    'Hello, ${displayName.split(' ').first}! 👋',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -277,7 +308,10 @@ class _HomeTab extends StatelessWidget {
                   ),
                   const Text(
                     'Make a difference today',
-                    style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -285,7 +319,10 @@ class _HomeTab extends StatelessWidget {
             IconButton(
               icon: Stack(
                 children: [
-                  const Icon(Icons.notifications_outlined, color: AppTheme.textPrimary),
+                  const Icon(
+                    Icons.notifications_outlined,
+                    color: AppTheme.textPrimary,
+                  ),
                   Positioned(
                     right: 0,
                     top: 0,
@@ -335,13 +372,23 @@ class _HomeTab extends StatelessWidget {
           decoration: InputDecoration(
             hintText: 'Search reports, tasks, volunteers...',
             hintStyle: const TextStyle(fontSize: 14, color: AppTheme.greyMid),
-            prefixIcon: const Icon(Icons.search, color: AppTheme.greyMid, size: 20),
+            prefixIcon: const Icon(
+              Icons.search,
+              color: AppTheme.greyMid,
+              size: 20,
+            ),
             border: InputBorder.none,
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.primaryGreen, width: 1.5),
+              borderSide: const BorderSide(
+                color: AppTheme.primaryGreen,
+                width: 1.5,
+              ),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 0,
+              vertical: 14,
+            ),
             filled: false,
             enabledBorder: InputBorder.none,
           ),
@@ -351,6 +398,7 @@ class _HomeTab extends StatelessWidget {
   }
 
   Widget _buildStatsGrid(BuildContext context) {
+    final state = AppState();
     return GridView.count(
       crossAxisCount: 3,
       crossAxisSpacing: 10,
@@ -361,21 +409,24 @@ class _HomeTab extends StatelessWidget {
       children: [
         StatCard(
           title: 'Active Cases',
-          value: '${dummyReports.where((r) => r.status != ReportStatus.resolved).length}',
+          value:
+              '${state.reports.where((r) => r.status != ReportStatus.resolved).length}',
           icon: Icons.report_problem_rounded,
           color: AppTheme.urgencyHigh,
           subtitle: '+3 today',
         ),
         StatCard(
           title: 'Volunteers',
-          value: '${dummyVolunteers.length}',
+          value:
+              '${state.users.where((user) => user.role == UserRole.volunteer).length}',
           icon: Icons.people_rounded,
           color: AppTheme.primaryGreen,
           subtitle: 'Available',
         ),
         StatCard(
           title: 'Completed',
-          value: '${dummyTasks.where((t) => t.status == TaskStatus.completed).length}',
+          value:
+              '${state.tasks.where((task) => task.status == TaskStatus.completed).length}',
           icon: Icons.check_circle_rounded,
           color: AppTheme.info,
           subtitle: 'This week',
@@ -420,7 +471,11 @@ class _HomeTab extends StatelessWidget {
                   color: (a['color'] as Color).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(a['icon'] as IconData, color: a['color'] as Color, size: 20),
+                child: Icon(
+                  a['icon'] as IconData,
+                  color: a['color'] as Color,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -438,7 +493,10 @@ class _HomeTab extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       a['body'] as String,
-                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),

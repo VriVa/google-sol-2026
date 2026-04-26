@@ -1,5 +1,5 @@
 // Model: UserModel
-// Firebase Auth Integration: Replace dummy data with FirebaseAuth.currentUser
+// User model used across auth, volunteer profiles, and assignments.
 // Firestore Integration: Fetch user profile from 'users/{uid}' collection
 
 enum UserRole { volunteer, ngoWorker, admin }
@@ -9,6 +9,8 @@ class UserModel {
   final String name;
   final String email;
   final String? photoUrl;
+  final double? latitude;
+  final double? longitude;
   final UserRole role;
   final List<String> skills;
   final List<String> languages;
@@ -24,6 +26,8 @@ class UserModel {
     required this.name,
     required this.email,
     this.photoUrl,
+    this.latitude,
+    this.longitude,
     required this.role,
     required this.skills,
     required this.languages,
@@ -52,6 +56,8 @@ class UserModel {
       name: json['name'],
       email: json['email'],
       photoUrl: json['photoUrl'],
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
       role: UserRole.values.firstWhere(
         (e) => e.name == json['role'],
         orElse: () => UserRole.volunteer,
@@ -68,76 +74,55 @@ class UserModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'photoUrl': photoUrl,
-        'role': role.name,
-        'skills': skills,
-        'languages': languages,
-        'availability': availability,
-        'volunteerScore': volunteerScore,
-        'tasksCompleted': tasksCompleted,
-        'badges': badges,
-        'hoursVolunteered': hoursVolunteered,
-        'familiesHelped': familiesHelped,
-      };
+    'id': id,
+    'name': name,
+    'email': email,
+    'photoUrl': photoUrl,
+    'latitude': latitude,
+    'longitude': longitude,
+    'role': role.name,
+    'skills': skills,
+    'languages': languages,
+    'availability': availability,
+    'volunteerScore': volunteerScore,
+    'tasksCompleted': tasksCompleted,
+    'badges': badges,
+    'hoursVolunteered': hoursVolunteered,
+    'familiesHelped': familiesHelped,
+  };
 
-  UserModel copyWith({String? name, String? email, UserRole? role}) {
+  UserModel copyWith({
+    String? name,
+    String? email,
+    String? photoUrl,
+    double? latitude,
+    double? longitude,
+    UserRole? role,
+    List<String>? skills,
+    List<String>? languages,
+    String? availability,
+    int? volunteerScore,
+    int? tasksCompleted,
+    List<String>? badges,
+    double? hoursVolunteered,
+    int? familiesHelped,
+  }) {
     return UserModel(
-      id: id, name: name ?? this.name, email: email ?? this.email,
-      photoUrl: photoUrl, role: role ?? this.role,
-      skills: skills, languages: languages, availability: availability,
-      volunteerScore: volunteerScore, tasksCompleted: tasksCompleted,
-      badges: badges, hoursVolunteered: hoursVolunteered, familiesHelped: familiesHelped,
+      id: id,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      photoUrl: photoUrl ?? this.photoUrl,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      role: role ?? this.role,
+      skills: skills ?? this.skills,
+      languages: languages ?? this.languages,
+      availability: availability ?? this.availability,
+      volunteerScore: volunteerScore ?? this.volunteerScore,
+      tasksCompleted: tasksCompleted ?? this.tasksCompleted,
+      badges: badges ?? this.badges,
+      hoursVolunteered: hoursVolunteered ?? this.hoursVolunteered,
+      familiesHelped: familiesHelped ?? this.familiesHelped,
     );
   }
 }
-
-// Dummy Users for prototyping
-final List<UserModel> dummyVolunteers = [
-  const UserModel(
-    id: 'v1',
-    name: 'Priya Sharma',
-    email: 'priya@example.com',
-    role: UserRole.volunteer,
-    skills: ['First Aid', 'Teaching', 'Cooking'],
-    languages: ['Hindi', 'English', 'Marathi'],
-    availability: 'Weekends',
-    volunteerScore: 850,
-    tasksCompleted: 23,
-    badges: ['First Responder', 'Community Hero', 'Top Volunteer'],
-    hoursVolunteered: 120,
-    familiesHelped: 45,
-  ),
-  const UserModel(
-    id: 'v2',
-    name: 'Rahul Verma',
-    email: 'rahul@example.com',
-    role: UserRole.volunteer,
-    skills: ['Medical', 'Driving', 'Logistics'],
-    languages: ['Hindi', 'English'],
-    availability: 'Full Time',
-    volunteerScore: 720,
-    tasksCompleted: 18,
-    badges: ['Medical Expert', 'Logistics Star'],
-    hoursVolunteered: 95,
-    familiesHelped: 32,
-  ),
-  const UserModel(
-    id: 'v3',
-    name: 'Ayesha Khan',
-    email: 'ayesha@example.com',
-    role: UserRole.volunteer,
-    skills: ['Counseling', 'Teaching', 'Sign Language'],
-    languages: ['Urdu', 'Hindi', 'English'],
-    availability: 'Mornings',
-    volunteerScore: 680,
-    tasksCompleted: 15,
-    badges: ['Community Educator'],
-    hoursVolunteered: 78,
-    familiesHelped: 28,
-  ),
-];
-
-final UserModel dummyCurrentUser = dummyVolunteers[0];
