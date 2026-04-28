@@ -275,12 +275,10 @@ class ImpactPassportScreen extends StatelessWidget {
                         );
                         return;
                       }
-                      await SharePlus.instance.share(
-                        ShareParams(
-                          files: [XFile(file.path)],
-                          text: 'My volunteer impact certificate',
-                          subject: 'Volunteer Impact Certificate',
-                        ),
+                      await Share.shareXFiles(
+                        [XFile(file.path)],
+                        text: 'My volunteer impact certificate',
+                        subject: 'Volunteer Impact Certificate',
                       );
                     },
                   ),
@@ -519,12 +517,10 @@ class ImpactPassportScreen extends StatelessWidget {
                 AppUtils.showError(context, 'Could not generate certificate.');
                 return;
               }
-              await SharePlus.instance.share(
-                ShareParams(
-                  files: [XFile(file.path)],
-                  text: '$name certificate',
-                  subject: '$name Certificate',
-                ),
+              await Share.shareXFiles(
+                [XFile(file.path)],
+                text: '$name certificate',
+                subject: '$name Certificate',
               );
             },
           ),
@@ -679,7 +675,7 @@ class ImpactPassportScreen extends StatelessWidget {
           ? 'impact'
           : badgeName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase();
       final file = File(
-        '${directory.path}${Platform.pathSeparator}${safeName}_$suffix_certificate.pdf',
+        '${directory.path}${Platform.pathSeparator}${safeName}_${suffix}_certificate.pdf',
       );
       await file.writeAsBytes(await doc.save(), flush: true);
       return file;

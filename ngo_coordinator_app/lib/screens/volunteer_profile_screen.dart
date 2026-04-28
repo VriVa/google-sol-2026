@@ -82,7 +82,9 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen>
                               ),
                               child: Center(
                                 child: Text(
-                                  user.name.substring(0, 1),
+                                  (user?.name.isNotEmpty ?? false)
+                                      ? user!.name.substring(0, 1)
+                                      : 'V',
                                   style: const TextStyle(
                                     fontSize: 30,
                                     fontWeight: FontWeight.w800,

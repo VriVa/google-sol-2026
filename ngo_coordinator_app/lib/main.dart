@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_core/firebase_core.dart';
 
 import 'models/user_model.dart';
 import 'services/app_state.dart';
@@ -12,15 +11,24 @@ import 'services/sync_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize local services (no Firebase)
   try {
-    await Firebase.initializeApp();
-  } catch (_) {
-    // Firebase will stay unavailable until platform config files are added.
+    await AuthService().init();
+  } catch (e) {
+    print('[ERROR] AuthService init failed: $e');
   }
 
-  await AuthService().init();
-  await SyncService().init();
-  await AppState().bootstrapBackend();
+  try {
+    await SyncService().init();
+  } catch (e) {
+    print('[ERROR] SyncService init failed: $e');
+  }
+
+  try {
+    await AppState().bootstrapBackend();
+  } catch (e) {
+    print('[ERROR] AppState bootstrap failed: $e');
+  }
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -48,15 +56,11 @@ class _SmartResourceAllocationAppState extends State<SmartResourceAllocationApp>
     with AppStateConsumer<SmartResourceAllocationApp> {
   @override
   Widget build(BuildContext context) {
+    // Always start at login during build — after Firebase init completes,
+    // the app will navigate based on auth state via listener logic
     String initialRoute = AppRoutes.login;
 
-    if (!AppState().hasSeenOnboarding) {
-      initialRoute = AppRoutes.onboarding;
-    } else if (AuthService().isLoggedIn) {
-      initialRoute = AuthService().currentUser!.role == UserRole.admin
-          ? AppRoutes.adminDashboard
-          : AppRoutes.homeDashboard;
-    }
+    print('[DEBUG] initialRoute=$initialRoute (always login during build)');
 
     return MaterialApp(
       title: 'NGO Coordinator',

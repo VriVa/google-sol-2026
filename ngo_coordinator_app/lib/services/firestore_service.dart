@@ -10,19 +10,27 @@ import '../models/user_model.dart';
 class FirestoreService {
   static final FirestoreService _instance = FirestoreService._internal();
   factory FirestoreService() => _instance;
-  FirestoreService._internal() {
-    _seedIfNeeded();
-  }
+  FirestoreService._internal();
+
+  late FirebaseFirestore _db;
+  bool _initialized = false;
 
   final _reportsController = StreamController<List<ReportModel>>.broadcast();
   final _tasksController = StreamController<List<TaskModel>>.broadcast();
 
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
   final List<UserModel> _users = [];
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reportsStreamSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tasksStreamSub;
 
   bool _seeded = false;
+
+  void _ensureInitialized() {
+    if (!_initialized) {
+      _db = FirebaseFirestore.instance;
+      _initialized = true;
+      _seedIfNeeded();
+    }
+  }
 
   void _seedIfNeeded() {
     if (_seeded) return;
@@ -54,12 +62,12 @@ class FirestoreService {
   }
 
   Stream<List<ReportModel>> watchReports() {
-    _seedIfNeeded();
+    _ensureInitialized();
     return _reportsController.stream;
   }
 
   Stream<List<TaskModel>> watchTasks() {
-    _seedIfNeeded();
+    _ensureInitialized();
     return _tasksController.stream;
   }
 
@@ -67,14 +75,18 @@ class FirestoreService {
   List<TaskModel> get taskSnapshot => const [];
 
   Future<List<Map<String, dynamic>>> getReports() async {
+    _ensureInitialized();
     final snapshot = await _db
         .collection('reports')
         .orderBy('postedAt', descending: true)
         .get();
-    return snapshot.docs.map((doc) => _reportToJson(_reportFromDoc(doc))).toList();
+    return snapshot.docs
+        .map((doc) => _reportToJson(_reportFromDoc(doc)))
+        .toList();
   }
 
   Future<List<Map<String, dynamic>>> getTasks() async {
+    _ensureInitialized();
     final snapshot = await _db
         .collection('tasks')
         .orderBy('createdAt', descending: true)
@@ -83,10 +95,10 @@ class FirestoreService {
   }
 
   Future<void> createReport(Map<String, dynamic> data) async {
-    final report = _reportFromJson(data).copyWith(
-      postedAt: DateTime.now(),
-      status: ReportStatus.pending,
-    );
+    _ensureInitialized();
+    final report = _reportFromJson(
+      data,
+    ).copyWith(postedAt: DateTime.now(), status: ReportStatus.pending);
 
     await _db.collection('reports').doc(report.id).set(_reportToJson(report));
 
@@ -98,6 +110,7 @@ class FirestoreService {
     double lat,
     double lng,
   ) async {
+    _ensureInitialized();
     final snapshot = await _db.collection('tasks').get();
     final parsedTasks = snapshot.docs.map(_taskFromDoc).toList();
 
@@ -129,6 +142,7 @@ class FirestoreService {
   }
 
   Future<void> updateTaskStatus(String taskId, String status) async {
+    _ensureInitialized();
     final parsedStatus = TaskStatus.values.firstWhere(
       (s) => s.name.toLowerCase() == status.toLowerCase(),
       orElse: () => TaskStatus.open,
@@ -143,26 +157,31 @@ class FirestoreService {
       TaskStatusChange(status: parsedStatus, at: DateTime.now()),
     ];
 
-    await _db.collection('tasks').doc(taskId).update({
+    final payload = <String, dynamic>{
       'status': parsedStatus.name,
       'completedAt': parsedStatus == TaskStatus.completed
           ? DateTime.now().toIso8601String()
           : current.completedAt?.toIso8601String(),
       'statusHistory': updatedHistory
           .map(
-            (item) => {
+            (item) => <String, dynamic>{
               'status': item.status.name,
               'at': item.at.toIso8601String(),
               'note': item.note,
             },
           )
           .toList(),
-    );
+    };
+
+    await _db.collection('tasks').doc(taskId).update(payload);
   }
 
   Future<void> assignVolunteer(String taskId, String volunteerId) async {
+    _ensureInitialized();
     final volunteer = _users.where((u) => u.id == volunteerId).firstOrNull;
-    final volunteerName = volunteer?.name ?? (await getUserProfile(volunteerId))?['name']?.toString();
+    final volunteerName =
+        volunteer?.name ??
+        (await getUserProfile(volunteerId))?['name']?.toString();
 
     final doc = await _db.collection('tasks').doc(taskId).get();
     if (!doc.exists) return;
@@ -182,7 +201,7 @@ class FirestoreService {
       'assignedVolunteerName': volunteerName,
       'statusHistory': updatedHistory
           .map(
-            (item) => {
+            (item) => <String, dynamic>{
               'status': item.status.name,
               'at': item.at.toIso8601String(),
               'note': item.note,
@@ -193,12 +212,10 @@ class FirestoreService {
   }
 
   Future<Map<String, dynamic>?> getUserProfile(String uid) async {
+    _ensureInitialized();
     final doc = await _db.collection('users').doc(uid).get();
     if (!doc.exists) return null;
-    return {
-      ...?doc.data(),
-      'id': doc.id,
-    };
+    return {...?doc.data(), 'id': doc.id};
   }
 
   ReportModel _reportFromJson(Map<String, dynamic> json) {
@@ -252,10 +269,7 @@ class FirestoreService {
 
   ReportModel _reportFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final json = doc.data() ?? const <String, dynamic>{};
-    final report = _reportFromJson({
-      ...json,
-      'id': doc.id,
-    });
+    final report = _reportFromJson({...json, 'id': doc.id});
     return report;
   }
 
@@ -328,12 +342,15 @@ class FirestoreService {
       );
     }
 
-    final historyRaw = (json['statusHistory'] as List?)?.cast<Map>() ?? const [];
+    final historyRaw =
+        (json['statusHistory'] as List?)?.cast<Map>() ?? const [];
     final history = historyRaw
         .map(
           (row) => TaskStatusChange(
             status: _parseStatus(row['status']?.toString()),
-            at: DateTime.tryParse(row['at']?.toString() ?? '') ?? DateTime.now(),
+            at:
+                DateTime.tryParse(row['at']?.toString() ?? '') ??
+                DateTime.now(),
             note: row['note']?.toString(),
           ),
         )
@@ -354,7 +371,9 @@ class FirestoreService {
       assignedVolunteerId: json['assignedVolunteerId']?.toString(),
       assignedVolunteerName: json['assignedVolunteerName']?.toString(),
       linkedReportId: json['linkedReportId']?.toString() ?? '',
-      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
       completedAt: DateTime.tryParse(json['completedAt']?.toString() ?? ''),
       completionProofUrl: json['completionProofUrl']?.toString(),
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0,

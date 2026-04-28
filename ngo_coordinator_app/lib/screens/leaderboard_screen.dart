@@ -10,6 +10,11 @@ class LeaderboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppState();
+    final backend = state.backend;
+
+    // Get top volunteers from backend
+    final topVolunteersFuture = backend.getTopVolunteers();
+
     final List<UserModel> sortedVolunteers =
         state.users.where((user) => user.role == UserRole.volunteer).toList()
           ..sort((a, b) => b.volunteerScore.compareTo(a.volunteerScore));

@@ -1,0 +1,1234 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../models/report_model.dart';
+import '../models/task_model.dart';
+import '../models/user_model.dart';
+import '../models/ngo_branch_model.dart';
+import '../models/badge_model.dart';
+import '../models/volunteer_match_model.dart';
+
+/// Volunteer Impact Metrics (used internally by service)
+class VolunteerImpact {
+  final String volunteerId;
+  final int tasksCompleted;
+  final double hoursVolunteered;
+  final int familiesHelped;
+  final int peopleTrained;
+  final int emergencyResponses;
+  final double averageRating;
+  final List<String> earnedBadges;
+  final DateTime lastActive;
+  final int totalDistance; // km traveled
+  final int skillImprovements; // count of new skills learned
+
+  const VolunteerImpact({
+    required this.volunteerId,
+    required this.tasksCompleted,
+    required this.hoursVolunteered,
+    required this.familiesHelped,
+    required this.peopleTrained,
+    required this.emergencyResponses,
+    required this.averageRating,
+    required this.earnedBadges,
+    required this.lastActive,
+    required this.totalDistance,
+    required this.skillImprovements,
+  });
+
+  int get impactScore =>
+      (tasksCompleted * 10) +
+      (hoursVolunteered.toInt() * 5) +
+      (familiesHelped * 3) +
+      (peopleTrained * 15) +
+      (emergencyResponses * 20);
+}
+
+/// Local in-memory backend for prototype (no Firebase)
+class LocalBackendService {
+  static final LocalBackendService _instance = LocalBackendService._internal();
+  factory LocalBackendService() => _instance;
+  LocalBackendService._internal() {
+    _initializeDemoData();
+  }
+
+  // ── In-memory storage ─────────────────────────────────────────────────────
+  final List<ReportModel> _reports = [];
+  final List<TaskModel> _tasks = [];
+  final List<UserModel> _users = [];
+  final List<NGOBranch> _branches = [];
+  final Map<String, List<VolunteerBadge>> _userBadges = {};
+  final Map<String, VolunteerImpact> _volunteerImpacts = {};
+  final List<HeatmapDataPoint> _heatmapData = [];
+
+  // ── Stream controllers ────────────────────────────────────────────────────
+  final _reportsController = StreamController<List<ReportModel>>.broadcast();
+  final _tasksController = StreamController<List<TaskModel>>.broadcast();
+
+  // Demo geo-coordinates for locations
+  static const Map<String, (double, double)> _demoLocations = {
+    'Downtown Ward 5': (40.7128, -74.0060),
+    'Community Clinic Main St': (40.7489, -73.9680),
+    'Central Primary School': (40.7505, -73.9972),
+    'West Side District': (40.7282, -74.0074),
+    'North Market Area': (40.7614, -73.9776),
+    'South Housing Complex': (40.7069, -74.0113),
+    'Central Park Shelter': (40.7829, -73.9654),
+    'East River Community': (40.7249, -73.9680),
+  };
+
+  void _initializeDemoData() {
+    // Enhanced demo users with varied skills and hours
+    _users.addAll([
+      UserModel(
+        id: 'u_volunteer_1',
+        name: 'Alice Johnson',
+        email: 'alice@ngo.com',
+        role: UserRole.volunteer,
+        skills: ['First Aid', 'Distribution', 'Teaching'],
+        languages: ['English', 'Spanish'],
+        availability: 'Weekends',
+        volunteerScore: 850,
+        tasksCompleted: 12,
+        badges: ['firstTask', 'foodHero', 'teamPlayer'],
+        hoursVolunteered: 48.5,
+        familiesHelped: 23,
+        latitude: 40.7128,
+        longitude: -74.0060,
+      ),
+      UserModel(
+        id: 'u_volunteer_2',
+        name: 'Bob Smith',
+        email: 'bob@ngo.com',
+        role: UserRole.volunteer,
+        skills: ['Construction', 'Teaching', 'Logistics'],
+        languages: ['English'],
+        availability: 'Flexible',
+        volunteerScore: 920,
+        tasksCompleted: 18,
+        badges: ['firstTask', 'skillMaster', 'dedicated'],
+        hoursVolunteered: 125.0,
+        familiesHelped: 45,
+        latitude: 40.7489,
+        longitude: -73.9680,
+      ),
+      UserModel(
+        id: 'u_volunteer_3',
+        name: 'Carol Chen',
+        email: 'carol.chen@ngo.com',
+        role: UserRole.volunteer,
+        skills: ['Medical', 'First Aid', 'Psychology'],
+        languages: ['English', 'Mandarin', 'Cantonese'],
+        availability: 'Evenings',
+        volunteerScore: 780,
+        tasksCompleted: 8,
+        badges: ['firstTask', 'healthHelper'],
+        hoursVolunteered: 32.0,
+        familiesHelped: 15,
+        latitude: 40.7505,
+        longitude: -73.9972,
+      ),
+      UserModel(
+        id: 'u_volunteer_4',
+        name: 'David Okonkwo',
+        email: 'david.o@ngo.com',
+        role: UserRole.volunteer,
+        skills: ['Distribution', 'Logistics', 'Leadership'],
+        languages: ['English', 'Yoruba'],
+        availability: 'Full-time',
+        volunteerScore: 1050,
+        tasksCompleted: 25,
+        badges: ['firstTask', 'speedDemon', 'disasterResponder', 'volunteerOfMonth'],
+        hoursVolunteered: 200.5,
+        familiesHelped: 78,
+        latitude: 40.7282,
+        longitude: -74.0074,
+      ),
+      UserModel(
+        id: 'u_volunteer_5',
+        name: 'Emma Rodriguez',
+        email: 'emma.r@ngo.com',
+        role: UserRole.volunteer,
+        skills: ['Teaching', 'Mentoring', 'Community Organizing'],
+        languages: ['English', 'Spanish', 'Portuguese'],
+        availability: 'Weekends',
+        volunteerScore: 680,
+        tasksCompleted: 5,
+        badges: ['firstTask'],
+        hoursVolunteered: 18.0,
+        familiesHelped: 8,
+        latitude: 40.7614,
+        longitude: -73.9776,
+      ),
+      UserModel(
+        id: 'u_worker_1',
+        name: 'Frank Manager',
+        email: 'frank@ngo.com',
+        role: UserRole.ngoWorker,
+        skills: ['Logistics', 'Coordination', 'Planning'],
+        languages: ['English', 'French'],
+        availability: 'Full-time',
+        latitude: 40.7069,
+        longitude: -74.0113,
+      ),
+      UserModel(
+        id: 'u_admin_1',
+        name: 'Grace Admin',
+        email: 'grace@ngo.com',
+        role: UserRole.admin,
+        skills: ['Leadership', 'Analytics', 'Strategy'],
+        languages: ['English'],
+        availability: 'Full-time',
+        latitude: 40.7829,
+        longitude: -73.9654,
+      ),
+    ]);
+
+    // Initialize volunteer impacts
+    for (final user in _users.where((u) => u.role == UserRole.volunteer)) {
+      _volunteerImpacts[user.id] = VolunteerImpact(
+        volunteerId: user.id,
+        tasksCompleted: user.tasksCompleted,
+        hoursVolunteered: user.hoursVolunteered,
+        familiesHelped: user.familiesHelped,
+        peopleTrained: user.tasksCompleted > 10 ? (user.tasksCompleted ~/ 3) : 0,
+        emergencyResponses: user.tasksCompleted > 15 ? Random().nextInt(5) : 0,
+        averageRating: 4.2 + (Random().nextDouble() * 0.8),
+        earnedBadges: user.badges,
+        lastActive: DateTime.now().subtract(Duration(hours: Random().nextInt(72))),
+        totalDistance: (user.hoursVolunteered * 5).toInt(),
+        skillImprovements: Random().nextInt(5),
+      );
+
+      // Initialize badges map
+      _userBadges[user.id] = _generateBadgesForUser(user);
+    }
+
+    // Initialize heatmap data
+    _generateHeatmapData();
+
+    // Demo branches - using correct field names: city, region, headName
+    _branches.addAll([
+      NGOBranch(
+        id: 'b_main',
+        name: 'Main Office',
+        city: 'Downtown',
+        region: BranchRegion.central,
+        volunteerCount: 25,
+        activeCases: 12,
+        completedTasks: 48,
+        headName: 'Frank Manager',
+        latitude: 40.7128,
+        longitude: -74.0060,
+      ),
+      NGOBranch(
+        id: 'b_west',
+        name: 'West Branch',
+        city: 'West Side',
+        region: BranchRegion.west,
+        volunteerCount: 15,
+        activeCases: 8,
+        completedTasks: 32,
+        headName: 'Grace Admin',
+        latitude: 40.7282,
+        longitude: -74.0074,
+      ),
+    ]);
+
+    // Enhanced demo reports with correct field names and assignedVolunteerIds=[]
+    _reports.addAll([
+      ReportModel(
+        id: 'r_001',
+        title: 'Food shortage in Ward 5',
+        description: 'Multiple families reporting lack of food supplies',
+        category: ReportCategory.food,
+        urgency: UrgencyLevel.high,
+        location: 'Downtown Ward 5',
+        postedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        status: ReportStatus.inProgress,
+        affectedPeople: 15,
+        assignedVolunteerIds: [],
+        reportedById: 'u_volunteer_1',
+        latitude: 40.7128,
+        longitude: -74.0060,
+      ),
+      ReportModel(
+        id: 'r_002',
+        title: 'Medical emergency - clinic down',
+        description: 'Local clinic is out of power and supplies',
+        category: ReportCategory.medical,
+        urgency: UrgencyLevel.critical,
+        location: 'Community Clinic Main St',
+        postedAt: DateTime.now().subtract(const Duration(hours: 5)),
+        status: ReportStatus.resolved,
+        affectedPeople: 50,
+        assignedVolunteerIds: [],
+        reportedById: 'u_volunteer_2',
+        latitude: 40.7489,
+        longitude: -73.9680,
+      ),
+      ReportModel(
+        id: 'r_003',
+        title: 'School building damaged',
+        description: 'Local school needs repair after recent storm',
+        category: ReportCategory.education,
+        urgency: UrgencyLevel.medium,
+        location: 'Central Primary School',
+        postedAt: DateTime.now().subtract(const Duration(days: 1)),
+        status: ReportStatus.inProgress,
+        affectedPeople: 200,
+        assignedVolunteerIds: [],
+        reportedById: 'u_worker_1',
+        latitude: 40.7505,
+        longitude: -73.9972,
+      ),
+      ReportModel(
+        id: 'r_004',
+        title: 'Flood damage in residential area',
+        description: 'Heavy rains caused flooding in several homes',
+        category: ReportCategory.floodRelief,
+        urgency: UrgencyLevel.high,
+        location: 'West Side District',
+        postedAt: DateTime.now().subtract(const Duration(hours: 12)),
+        status: ReportStatus.pending,
+        affectedPeople: 35,
+        assignedVolunteerIds: [],
+        reportedById: 'u_volunteer_4',
+        latitude: 40.7282,
+        longitude: -74.0074,
+      ),
+      ReportModel(
+        id: 'r_005',
+        title: 'Shelter needed for displaced families',
+        description: 'Families displaced by recent construction',
+        category: ReportCategory.shelter,
+        urgency: UrgencyLevel.high,
+        location: 'North Market Area',
+        postedAt: DateTime.now().subtract(const Duration(hours: 3)),
+        status: ReportStatus.pending,
+        affectedPeople: 28,
+        assignedVolunteerIds: [],
+        reportedById: 'u_volunteer_3',
+        latitude: 40.7614,
+        longitude: -73.9776,
+      ),
+    ]);
+
+    // Enhanced demo tasks
+    _tasks.addAll([
+      TaskModel(
+        id: 't_001',
+        title: 'Distribute food packages',
+        description: 'Distribute emergency food packages to families in Ward 5',
+        requiredSkill: 'Distribution',
+        assignedNgo: 'Main Office',
+        location: 'Downtown Ward 5',
+        latitude: 40.7128,
+        longitude: -74.0060,
+        urgency: UrgencyLevel.high,
+        status: TaskStatus.assigned,
+        timeNeeded: '4 hours',
+        createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+        assignedVolunteerId: 'u_volunteer_1',
+        assignedVolunteerName: 'Alice Johnson',
+        linkedReportId: 'r_001',
+        distanceKm: 2.5,
+      ),
+      TaskModel(
+        id: 't_002',
+        title: 'Provide medical assistance',
+        description: 'Provide first aid and medical support at clinic',
+        requiredSkill: 'First Aid',
+        assignedNgo: 'Main Office',
+        location: 'Community Clinic Main St',
+        latitude: 40.7489,
+        longitude: -73.9680,
+        urgency: UrgencyLevel.critical,
+        status: TaskStatus.open,
+        timeNeeded: '8 hours',
+        createdAt: DateTime.now().subtract(const Duration(hours: 4)),
+        linkedReportId: 'r_002',
+        distanceKm: 3.8,
+      ),
+      TaskModel(
+        id: 't_003',
+        title: 'Assess building damage',
+        description: 'Assess structural damage and create repair plan',
+        requiredSkill: 'Construction',
+        assignedNgo: 'Main Office',
+        location: 'Central Primary School',
+        latitude: 40.7505,
+        longitude: -73.9972,
+        urgency: UrgencyLevel.medium,
+        status: TaskStatus.completed,
+        timeNeeded: '6 hours',
+        createdAt: DateTime.now().subtract(const Duration(days: 1)),
+        completedAt: DateTime.now().subtract(const Duration(hours: 6)),
+        assignedVolunteerId: 'u_volunteer_2',
+        assignedVolunteerName: 'Bob Smith',
+        linkedReportId: 'r_003',
+        distanceKm: 1.2,
+      ),
+      TaskModel(
+        id: 't_004',
+        title: 'Organize relief supplies',
+        description: 'Sort and organize relief supplies for flood victims',
+        requiredSkill: 'Logistics',
+        assignedNgo: 'West Branch',
+        location: 'West Side District',
+        latitude: 40.7282,
+        longitude: -74.0074,
+        urgency: UrgencyLevel.high,
+        status: TaskStatus.assigned,
+        timeNeeded: '5 hours',
+        createdAt: DateTime.now().subtract(const Duration(hours: 10)),
+        assignedVolunteerId: 'u_volunteer_4',
+        assignedVolunteerName: 'David Okonkwo',
+        linkedReportId: 'r_004',
+        distanceKm: 4.1,
+      ),
+      TaskModel(
+        id: 't_005',
+        title: 'Set up emergency shelter',
+        description: 'Set up temporary emergency shelter for displaced families',
+        requiredSkill: 'Construction',
+        assignedNgo: 'Main Office',
+        location: 'North Market Area',
+        latitude: 40.7614,
+        longitude: -73.9776,
+        urgency: UrgencyLevel.high,
+        status: TaskStatus.open,
+        timeNeeded: '8 hours',
+        createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+        linkedReportId: 'r_005',
+        distanceKm: 5.3,
+      ),
+    ]);
+
+    _reportsController.add(List.from(_reports));
+    _tasksController.add(List.from(_tasks));
+  }
+
+  // ── Gamification: Badge Generation (VolunteerBadge only) ──────────────────
+  List<VolunteerBadge> _generateBadgesForUser(UserModel user) {
+    final badges = <VolunteerBadge>[];
+
+    // First Task badge
+    if (user.tasksCompleted > 0) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.firstTask,
+        title: VolunteerBadge.getTitle(BadgeType.firstTask),
+        description: VolunteerBadge.getDescription(BadgeType.firstTask),
+        icon: VolunteerBadge.getIcon(BadgeType.firstTask),
+        earnedAt: DateTime.now().subtract(Duration(days: user.tasksCompleted * 7)),
+        isLocked: false,
+      ));
+    }
+
+    // Speed Demon (5 tasks in a week)
+    if (user.tasksCompleted >= 5) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.speedDemon,
+        title: VolunteerBadge.getTitle(BadgeType.speedDemon),
+        description: VolunteerBadge.getDescription(BadgeType.speedDemon),
+        icon: VolunteerBadge.getIcon(BadgeType.speedDemon),
+        earnedAt: DateTime.now().subtract(Duration(days: 30)),
+        isLocked: false,
+      ));
+    }
+
+    // Skill Master (10 tasks of same type)
+    if (user.tasksCompleted >= 10) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.skillMaster,
+        title: VolunteerBadge.getTitle(BadgeType.skillMaster),
+        description: VolunteerBadge.getDescription(BadgeType.skillMaster),
+        icon: VolunteerBadge.getIcon(BadgeType.skillMaster),
+        earnedAt: DateTime.now().subtract(Duration(days: 45)),
+        isLocked: false,
+      ));
+    }
+
+    // Team Player
+    if (user.tasksCompleted >= 3) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.teamPlayer,
+        title: VolunteerBadge.getTitle(BadgeType.teamPlayer),
+        description: VolunteerBadge.getDescription(BadgeType.teamPlayer),
+        icon: VolunteerBadge.getIcon(BadgeType.teamPlayer),
+        earnedAt: DateTime.now().subtract(Duration(days: 20)),
+        isLocked: false,
+      ));
+    }
+
+    // Health Helper (5 medical tasks)
+    final medicalTasks = user.tasksCompleted >= 5 ? 5 : 0;
+    if (medicalTasks > 0) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.healthHelper,
+        title: VolunteerBadge.getTitle(BadgeType.healthHelper),
+        description: VolunteerBadge.getDescription(BadgeType.healthHelper),
+        icon: VolunteerBadge.getIcon(BadgeType.healthHelper),
+        earnedAt: DateTime.now().subtract(Duration(days: 50)),
+        isLocked: false,
+      ));
+    }
+
+    // Food Hero (5 food distribution tasks)
+    final foodTasks = user.tasksCompleted >= 5 ? 5 : 0;
+    if (foodTasks > 0) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.foodHero,
+        title: VolunteerBadge.getTitle(BadgeType.foodHero),
+        description: VolunteerBadge.getDescription(BadgeType.foodHero),
+        icon: VolunteerBadge.getIcon(BadgeType.foodHero),
+        earnedAt: DateTime.now().subtract(Duration(days: 25)),
+        isLocked: false,
+      ));
+    }
+
+    // Dedicated (100+ hours)
+    if (user.hoursVolunteered >= 100) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.dedicated,
+        title: VolunteerBadge.getTitle(BadgeType.dedicated),
+        description: VolunteerBadge.getDescription(BadgeType.dedicated),
+        icon: VolunteerBadge.getIcon(BadgeType.dedicated),
+        earnedAt: DateTime.now().subtract(Duration(days: 60)),
+        isLocked: false,
+      ));
+    }
+
+    // Disaster Responder
+    if (user.tasksCompleted >= 15) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.disasterResponder,
+        title: VolunteerBadge.getTitle(BadgeType.disasterResponder),
+        description: VolunteerBadge.getDescription(BadgeType.disasterResponder),
+        icon: VolunteerBadge.getIcon(BadgeType.disasterResponder),
+        earnedAt: DateTime.now().subtract(Duration(days: 15)),
+        isLocked: false,
+      ));
+    }
+
+    // Volunteer of Month
+    if (user.tasksCompleted >= 20) {
+      badges.add(VolunteerBadge(
+        type: BadgeType.volunteerOfMonth,
+        title: VolunteerBadge.getTitle(BadgeType.volunteerOfMonth),
+        description: VolunteerBadge.getDescription(BadgeType.volunteerOfMonth),
+        icon: VolunteerBadge.getIcon(BadgeType.volunteerOfMonth),
+        earnedAt: DateTime.now().subtract(Duration(days: 8)),
+        isLocked: false,
+      ));
+    }
+
+    return badges;
+  }
+
+  void _generateHeatmapData() {
+    for (final report in _reports) {
+      if (report.latitude != null && report.longitude != null) {
+        _heatmapData.add(HeatmapDataPoint(
+          latitude: report.latitude!,
+          longitude: report.longitude!,
+          location: report.location,
+          taskCount: _tasks
+              .where((t) => t.linkedReportId == report.id)
+              .length,
+          reportCount: 1,
+          urgencyLevel: report.urgency.name,
+          category: report.category.name,
+          timestamp: report.postedAt,
+        ));
+      }
+    }
+  }
+
+  // ── Public API ────────────────────────────────────────────────────────────
+  void setUsers(List<UserModel> users) {
+    _users
+      ..clear()
+      ..addAll(users);
+  }
+
+  Stream<List<ReportModel>> watchReports() =>
+      _reportsController.stream;
+
+  Stream<List<TaskModel>> watchTasks() =>
+      _tasksController.stream;
+
+  Future<List<Map<String, dynamic>>> getReports() async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    return _reports.map((r) => _reportToJson(r)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getTasks() async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    return _tasks.map((t) => _taskToJson(t)).toList();
+  }
+
+  Future<void> createReport(Map<String, dynamic> data) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final report = _reportFromJson(data);
+    _reports.insert(0, report);
+
+    // Create corresponding task
+    final task = _taskFromReport(report);
+    _tasks.insert(0, task);
+
+    // Update heatmap
+    if (report.latitude != null && report.longitude != null) {
+      _heatmapData.add(HeatmapDataPoint(
+        latitude: report.latitude!,
+        longitude: report.longitude!,
+        location: report.location,
+        taskCount: 1,
+        reportCount: 1,
+        urgencyLevel: report.urgency.name,
+        category: report.category.name,
+        timestamp: report.postedAt,
+      ));
+    }
+
+    _reportsController.add(List.from(_reports));
+    _tasksController.add(List.from(_tasks));
+  }
+
+  Future<List<Map<String, dynamic>>> getNearbyTasks(
+    double lat,
+    double lng,
+  ) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final nearbyTasks = _tasks
+        .where((t) =>
+            t.status != TaskStatus.completed &&
+            t.status != TaskStatus.verified &&
+            t.status != TaskStatus.cancelled)
+        .toList();
+    return nearbyTasks.map(_taskToJson).toList();
+  }
+
+  Future<void> updateTaskStatus(String taskId, String status) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+
+    final task = _tasks[idx];
+    final parsedStatus = TaskStatus.values.firstWhere(
+      (s) => s.name.toLowerCase() == status.toLowerCase(),
+      orElse: () => TaskStatus.open,
+    );
+
+    final updatedHistory = [
+      ...task.statusHistory,
+      TaskStatusChange(status: parsedStatus, at: DateTime.now()),
+    ];
+
+    _tasks[idx] = task.copyWith(
+      status: parsedStatus,
+      statusHistory: updatedHistory,
+      completedAt:
+          parsedStatus == TaskStatus.completed ? DateTime.now() : task.completedAt,
+    );
+
+    // Award badges on task completion
+    if (parsedStatus == TaskStatus.completed && task.assignedVolunteerId != null) {
+      _awardBadgesOnCompletion(task.assignedVolunteerId!, task);
+    }
+
+    _tasksController.add(List.from(_tasks));
+  }
+
+  Future<void> assignVolunteer(String taskId, String volunteerId) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final volunteer = _users.firstWhere(
+      (u) => u.id == volunteerId,
+      orElse: () => UserModel(
+        id: volunteerId,
+        name: 'Unknown',
+        email: 'unknown@ngo.com',
+        role: UserRole.volunteer,
+        skills: [],
+      ),
+    );
+
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+
+    final task = _tasks[idx];
+    final updatedHistory = [
+      ...task.statusHistory,
+      TaskStatusChange(
+        status: TaskStatus.assigned,
+        at: DateTime.now(),
+        note: 'Assigned to ${volunteer.name}',
+      ),
+    ];
+
+    _tasks[idx] = task.copyWith(
+      status: TaskStatus.assigned,
+      assignedVolunteerId: volunteerId,
+      assignedVolunteerName: volunteer.name,
+      statusHistory: updatedHistory,
+    );
+
+    _tasksController.add(List.from(_tasks));
+  }
+
+  Future<Map<String, dynamic>?> getUserProfile(String uid) async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    final user = _users.firstWhere(
+      (u) => u.id == uid,
+      orElse: () => UserModel(
+        id: uid,
+        name: 'Unknown',
+        email: 'unknown@ngo.com',
+        role: UserRole.volunteer,
+        skills: [],
+      ),
+    );
+    return user.toJson()..['id'] = uid;
+  }
+
+  // ── Additional operations ─────────────────────────────────────────────────
+  Future<void> createTask({
+    required String title,
+    required String description,
+    required String requiredSkill,
+    required String assignedNgo,
+    required String location,
+    required UrgencyLevel urgency,
+    required String timeNeeded,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final task = TaskModel(
+      id: 't_${DateTime.now().microsecondsSinceEpoch}',
+      title: title,
+      description: description,
+      requiredSkill: requiredSkill,
+      assignedNgo: assignedNgo,
+      location: location,
+      urgency: urgency,
+      status: TaskStatus.open,
+      timeNeeded: timeNeeded,
+      createdAt: DateTime.now(),
+      linkedReportId: 'r_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    _tasks.insert(0, task);
+    _tasksController.add(List.from(_tasks));
+  }
+
+  Future<void> acceptTask(String taskId, String volunteerId) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+
+    final volunteer = _users.firstWhere(
+      (u) => u.id == volunteerId,
+      orElse: () => UserModel(
+        id: volunteerId,
+        name: 'Unknown',
+        email: 'unknown@ngo.com',
+        role: UserRole.volunteer,
+        skills: [],
+      ),
+    );
+
+    final task = _tasks[idx];
+    _tasks[idx] = task.copyWith(
+      status: TaskStatus.assigned,
+      assignedVolunteerId: volunteerId,
+      assignedVolunteerName: volunteer.name,
+    );
+    _tasksController.add(List.from(_tasks));
+  }
+
+  Future<void> completeTask(String taskId) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+
+    final task = _tasks[idx];
+    final updatedHistory = [
+      ...task.statusHistory,
+      TaskStatusChange(status: TaskStatus.completed, at: DateTime.now()),
+    ];
+
+    _tasks[idx] = task.copyWith(
+      status: TaskStatus.completed,
+      completedAt: DateTime.now(),
+      statusHistory: updatedHistory,
+    );
+
+    // Award badges
+    if (task.assignedVolunteerId != null) {
+      _awardBadgesOnCompletion(task.assignedVolunteerId!, task);
+    }
+
+    _tasksController.add(List.from(_tasks));
+  }
+
+  List<TaskModel> getAllTasks() => List.from(_tasks);
+  List<ReportModel> getAllReports() => List.from(_reports);
+  List<UserModel> getAllUsers() => List.from(_users);
+
+  Future<List<UserModel>> findVolunteersBySkills(List<String> skills) async {
+    await Future.delayed(const Duration(milliseconds: 80));
+    return _users
+        .where((u) =>
+            u.role == UserRole.volunteer &&
+            skills.any((skill) =>
+                u.skills.any((vs) => vs.toLowerCase().contains(skill.toLowerCase()))))
+        .toList();
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // ── NEW METHODS: Smart Volunteer Matching
+  // ────────────────────────────────────────────────────────────────────────────
+
+  Future<List<VolunteerMatchScore>> findBestVolunteersForTask(TaskModel task) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+
+    final volunteers = _users
+        .where((u) => u.role == UserRole.volunteer)
+        .cast<UserModel>()
+        .toList();
+
+    final scores = <VolunteerMatchScore>[];
+
+    for (final volunteer in volunteers) {
+      final skillScore = _calculateSkillScore(volunteer, task.requiredSkill);
+      final availabilityScore = _calculateAvailabilityScore(volunteer);
+      final distanceScore = _calculateDistanceScore(volunteer, task);
+      final urgencyScore = _calculateUrgencyScore(task.urgency);
+      final ratingScore = _calculateRatingScore(volunteer);
+
+      // Weighted scoring
+      final totalScore = (skillScore * 0.35) +
+          (availabilityScore * 0.20) +
+          (distanceScore * 0.15) +
+          (urgencyScore * 0.15) +
+          (ratingScore * 0.15);
+
+      final matchReason = _generateMatchReason(
+        volunteer,
+        skillScore,
+        availabilityScore,
+        distanceScore,
+      );
+
+      scores.add(VolunteerMatchScore(
+        volunteer: volunteer,
+        totalScore: totalScore,
+        skillScore: skillScore,
+        availabilityScore: availabilityScore,
+        distanceScore: distanceScore,
+        urgencyScore: urgencyScore,
+        ratingScore: ratingScore,
+        matchReason: matchReason,
+      ));
+    }
+
+    // Sort by total score descending
+    scores.sort((a, b) => b.totalScore.compareTo(a.totalScore));
+    return scores;
+  }
+
+  double _calculateSkillScore(UserModel volunteer, String requiredSkill) {
+    final hasSkill = volunteer.skills
+        .any((s) => s.toLowerCase().contains(requiredSkill.toLowerCase()));
+    return hasSkill ? 100.0 : 30.0;
+  }
+
+  double _calculateAvailabilityScore(UserModel volunteer) {
+    return switch (volunteer.availability.toLowerCase()) {
+      'full-time' => 100.0,
+      'flexible' => 85.0,
+      'weekends' => 60.0,
+      'evenings' => 70.0,
+      _ => 50.0,
+    };
+  }
+
+  double _calculateDistanceScore(UserModel volunteer, TaskModel task) {
+    if (volunteer.latitude == null ||
+        volunteer.longitude == null ||
+        task.latitude == null ||
+        task.longitude == null) {
+      return 50.0;
+    }
+
+    final distance = _calculateDistance(
+      volunteer.latitude!,
+      volunteer.longitude!,
+      task.latitude!,
+      task.longitude!,
+    );
+
+    // Closer = higher score
+    if (distance < 1) return 100.0;
+    if (distance < 3) return 85.0;
+    if (distance < 5) return 70.0;
+    if (distance < 10) return 50.0;
+    return 30.0;
+  }
+
+  double _calculateUrgencyScore(UrgencyLevel urgency) {
+    return switch (urgency) {
+      UrgencyLevel.critical => 100.0,
+      UrgencyLevel.high => 85.0,
+      UrgencyLevel.medium => 70.0,
+      UrgencyLevel.low => 50.0,
+    };
+  }
+
+  double _calculateRatingScore(UserModel volunteer) {
+    final impact = _volunteerImpacts[volunteer.id];
+    if (impact == null) return 50.0;
+
+    final rating = impact.averageRating;
+    return (rating / 5.0) * 100.0;
+  }
+
+  String _generateMatchReason(
+    UserModel volunteer,
+    double skillScore,
+    double availabilityScore,
+    double distanceScore,
+  ) {
+    final reasons = <String>[];
+
+    if (skillScore >= 90) {
+      reasons.add('strong skill match');
+    }
+    if (availabilityScore >= 90) {
+      reasons.add('highly available');
+    }
+    if (distanceScore >= 90) {
+      reasons.add('very close by');
+    } else if (distanceScore >= 70) {
+      reasons.add('reasonably close');
+    }
+    if (volunteer.hoursVolunteered > 100) {
+      reasons.add('very experienced');
+    }
+
+    return reasons.isNotEmpty
+        ? '${volunteer.name} is ${reasons.join(", ")}'
+        : 'Good match for task';
+  }
+
+  double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
+    const p = 0.017453292519943295;
+    final a = 0.5 -
+        cos((lat2 - lat1) * p) / 2 +
+        cos(lat1 * p) * cos(lat2 * p) * (1 - cos((lon2 - lon1) * p)) / 2;
+    return 12742 * asin(sqrt(a)); // 2 * R; R = 6371 km
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // ── NEW METHODS: Badges and Gamification
+  // ────────────────────────────────────────────────────────────────────────────
+
+  void _awardBadgesOnCompletion(String volunteerId, TaskModel task) {
+    if (!_userBadges.containsKey(volunteerId)) {
+      _userBadges[volunteerId] = [];
+    }
+
+    final badges = _userBadges[volunteerId]!;
+    final newBadges = <VolunteerBadge>[];
+
+    // Award first task badge
+    if (!badges.any((b) => b.type == BadgeType.firstTask)) {
+      newBadges.add(VolunteerBadge(
+        type: BadgeType.firstTask,
+        title: VolunteerBadge.getTitle(BadgeType.firstTask),
+        description: VolunteerBadge.getDescription(BadgeType.firstTask),
+        icon: VolunteerBadge.getIcon(BadgeType.firstTask),
+        earnedAt: DateTime.now(),
+        isLocked: false,
+      ));
+    }
+
+    // Update impact metrics
+    final currentImpact = _volunteerImpacts[volunteerId];
+    if (currentImpact != null) {
+      _volunteerImpacts[volunteerId] = VolunteerImpact(
+        volunteerId: volunteerId,
+        tasksCompleted: currentImpact.tasksCompleted + 1,
+        hoursVolunteered: currentImpact.hoursVolunteered + 4.0,
+        familiesHelped: currentImpact.familiesHelped + 2,
+        peopleTrained: currentImpact.peopleTrained,
+        emergencyResponses: currentImpact.emergencyResponses,
+        averageRating: currentImpact.averageRating,
+        earnedBadges: [...currentImpact.earnedBadges, ...newBadges.map((b) => b.type.name)],
+        lastActive: DateTime.now(),
+        totalDistance: currentImpact.totalDistance + task.distanceKm.toInt(),
+        skillImprovements: currentImpact.skillImprovements,
+      );
+    }
+
+    badges.addAll(newBadges);
+  }
+
+  Future<List<VolunteerBadge>> getBadgesForUser(String userId) async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    return _userBadges[userId] ?? [];
+  }
+
+  Future<VolunteerImpact?> getVolunteerImpact(String userId) async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    return _volunteerImpacts[userId];
+  }
+
+  Future<List<HeatmapDataPoint>> getHeatmapData() async {
+    await Future.delayed(const Duration(milliseconds: 80));
+    return List.from(_heatmapData);
+  }
+
+  Future<List<VolunteerImpact>> getTopVolunteers() async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final impacts = _volunteerImpacts.values.toList();
+    impacts.sort((a, b) => b.impactScore.compareTo(a.impactScore));
+    return impacts.take(10).toList();
+  }
+
+  Future<Map<String, dynamic>> getBranchAnalytics(String branchId) async {
+    await Future.delayed(const Duration(milliseconds: 120));
+
+    final branchTasks = _tasks.where((t) => t.assignedNgo == branchId).toList();
+    final branchReports = _reports
+        .where((r) => r.assignedVolunteerIds.isNotEmpty)
+        .toList();
+
+    final completedTasks = branchTasks
+        .where((t) => t.status == TaskStatus.completed)
+        .length;
+
+    final avgCompletionTime = branchTasks
+        .where((t) => t.completedAt != null)
+        .isEmpty
+        ? 0.0
+        : branchTasks
+            .where((t) => t.completedAt != null)
+            .map((t) =>
+                t.completedAt!.difference(t.createdAt).inHours.toDouble())
+            .reduce((a, b) => a + b) /
+        branchTasks.where((t) => t.completedAt != null).length;
+
+    final totalPeopleHelped = branchReports
+        .fold<int>(0, (sum, report) => sum + report.affectedPeople);
+
+    return {
+      'branchId': branchId,
+      'totalTasks': branchTasks.length,
+      'completedTasks': completedTasks,
+      'completionRate':
+          branchTasks.isEmpty ? 0 : (completedTasks / branchTasks.length),
+      'avgCompletionHours': avgCompletionTime,
+      'totalReports': branchReports.length,
+      'totalPeopleHelped': totalPeopleHelped,
+      'activeVolunteers': _users
+          .where((u) =>
+              u.role == UserRole.volunteer && u.hoursVolunteered > 0)
+          .length,
+      'timestamp': DateTime.now(),
+    };
+  }
+
+  // ── Existing Operations ───────────────────────────────────────────────────
+  List<TaskModel> getAllTasks() => List.from(_tasks);
+  List<ReportModel> getAllReports() => List.from(_reports);
+  List<UserModel> getAllUsers() => List.from(_users);
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // ── JSON Conversion Helpers
+  // ────────────────────────────────────────────────────────────────────────────
+
+  ReportModel _reportFromJson(Map<String, dynamic> json) {
+    final reportId = (json['id']?.toString().trim().isNotEmpty ?? false)
+        ? json['id'].toString()
+        : 'r_${DateTime.now().microsecondsSinceEpoch}';
+
+    final category = ReportCategory.values.firstWhere(
+      (c) =>
+          c.name.toLowerCase() ==
+          (json['category']?.toString().toLowerCase() ?? ''),
+      orElse: () => ReportCategory.food,
+    );
+    final urgency = UrgencyLevel.values.firstWhere(
+      (u) =>
+          u.name.toLowerCase() ==
+          (json['urgency']?.toString().toLowerCase() ?? ''),
+      orElse: () => UrgencyLevel.medium,
+    );
+    final status = ReportStatus.values.firstWhere(
+      (s) =>
+          s.name.toLowerCase() ==
+          (json['status']?.toString().toLowerCase() ?? ''),
+      orElse: () => ReportStatus.pending,
+    );
+
+    return ReportModel(
+      id: reportId,
+      title: json['title']?.toString() ?? 'Untitled Report',
+      description: json['description']?.toString() ?? '',
+      category: category,
+      urgency: urgency,
+      location: json['location']?.toString() ?? 'Unknown',
+      imageUrl: json['imageUrl'] as String?,
+      voiceNoteUrl: json['voiceNoteUrl'] as String?,
+      postedAt:
+          DateTime.tryParse(json['postedAt']?.toString() ?? '') ??
+          DateTime.now(),
+      status: status,
+      affectedPeople: (json['affectedPeople'] as num?)?.toInt() ?? 0,
+      assignedVolunteerIds:
+          (json['assignedVolunteerIds'] as List?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      reportedById: json['reportedById']?.toString() ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+    );
+  }
+
+  Map<String, dynamic> _reportToJson(ReportModel report) {
+    return {
+      'id': report.id,
+      'title': report.title,
+      'description': report.description,
+      'category': report.category.name,
+      'urgency': report.urgency.name,
+      'location': report.location,
+      'imageUrl': report.imageUrl,
+      'voiceNoteUrl': report.voiceNoteUrl,
+      'postedAt': report.postedAt.toIso8601String(),
+      'status': report.status.name,
+      'affectedPeople': report.affectedPeople,
+      'assignedVolunteerIds': report.assignedVolunteerIds,
+      'reportedById': report.reportedById,
+      'latitude': report.latitude,
+      'longitude': report.longitude,
+    };
+  }
+
+  TaskModel _taskFromReport(ReportModel report) {
+    final requiredSkill = switch (report.category) {
+      ReportCategory.medical => 'First Aid',
+      ReportCategory.education => 'Teaching',
+      ReportCategory.shelter => 'Construction',
+      ReportCategory.floodRelief => 'Logistics',
+      ReportCategory.food => 'Distribution',
+    };
+
+    return TaskModel(
+      id: 't_${DateTime.now().microsecondsSinceEpoch}',
+      title: 'Handle: ${report.title}',
+      description: report.description,
+      requiredSkill: requiredSkill,
+      assignedNgo: 'Main Office',
+      location: report.location,
+      latitude: report.latitude,
+      longitude: report.longitude,
+      urgency: report.urgency,
+      status: TaskStatus.open,
+      timeNeeded: '4 hours',
+      createdAt: DateTime.now(),
+      linkedReportId: report.id,
+    );
+  }
+
+  TaskModel _taskFromJson(Map<String, dynamic> json) {
+    final urgency = UrgencyLevel.values.firstWhere(
+      (u) =>
+          u.name.toLowerCase() ==
+          (json['urgency']?.toString().toLowerCase() ?? ''),
+      orElse: () => UrgencyLevel.medium,
+    );
+    final status = TaskStatus.values.firstWhere(
+      (s) =>
+          s.name.toLowerCase() ==
+          (json['status']?.toString().toLowerCase() ?? ''),
+      orElse: () => TaskStatus.open,
+    );
+
+    return TaskModel(
+      id: json['id']?.toString() ??
+          't_${DateTime.now().microsecondsSinceEpoch}',
+      title: json['title']?.toString() ?? 'Untitled',
+      description: json['description']?.toString() ?? '',
+      requiredSkill: json['requiredSkill']?.toString() ?? 'General',
+      assignedNgo: json['assignedNgo']?.toString() ?? 'Main Office',
+      location: json['location']?.toString() ?? 'Unknown',
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      urgency: urgency,
+      status: status,
+      timeNeeded: json['timeNeeded']?.toString() ?? '4 hours',
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
+      assignedVolunteerId: json['assignedVolunteerId']?.toString(),
+      assignedVolunteerName: json['assignedVolunteerName']?.toString(),
+      linkedReportId: json['linkedReportId']?.toString() ?? '',
+      completedAt: json['completedAt'] != null
+          ? DateTime.tryParse(json['completedAt'].toString())
+          : null,
+      statusHistory: (json['statusHistory'] as List?)
+              ?.map((item) {
+                final itemMap = item as Map<String, dynamic>;
+                return TaskStatusChange(
+                  status: TaskStatus.values.firstWhere(
+                    (s) =>
+                        s.name.toLowerCase() ==
+                        itemMap['status']?.toString().toLowerCase(),
+                    orElse: () => TaskStatus.open,
+                  ),
+                  at: DateTime.tryParse(
+                          itemMap['at']?.toString() ?? '') ??
+                      DateTime.now(),
+                  note: itemMap['note']?.toString(),
+                );
+              })
+              .toList() ??
+          const [],
+      distanceKm:
+          (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+
+  Map<String, dynamic> _taskToJson(TaskModel task) {
+    return {
+      'id': task.id,
+      'title': task.title,
+      'description': task.description,
+      'requiredSkill': task.requiredSkill,
+      'assignedNgo': task.assignedNgo,
+      'location': task.location,
+      'latitude': task.latitude,
+      'longitude': task.longitude,
+      'urgency': task.urgency.name,
+      'status': task.status.name,
+      'timeNeeded': task.timeNeeded,
+      'createdAt': task.createdAt.toIso8601String(),
+      'assignedVolunteerId': task.assignedVolunteerId,
+      'assignedVolunteerName': task.assignedVolunteerName,
+      'linkedReportId': task.linkedReportId,
+      'completedAt': task.completedAt?.toIso8601String(),
+      'distanceKm': task.distanceKm,
+      'statusHistory': task.statusHistory
+          .map(
+            (item) => {
+              'status': item.status.name,
+              'at': item.at.toIso8601String(),
+              'note': item.note,
+            },
+          )
+          .toList(),
+    };
+  }
+}
+

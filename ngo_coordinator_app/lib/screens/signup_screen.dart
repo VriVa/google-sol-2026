@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../theme/app_theme.dart';
 import 'home_dashboard_screen.dart';
 import 'ngo_admin_dashboard_screen.dart';
+import 'ngo_worker_dashboard_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   final String initialRole;
@@ -92,9 +93,16 @@ class _SignupScreenState extends State<SignupScreen> {
       Navigator.pushAndRemoveUntil(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, __, ___) => user.role == UserRole.admin
-              ? const NgoAdminDashboardScreen()
-              : const HomeDashboardScreen(),
+          pageBuilder: (_, __, ___) {
+            switch (user.role) {
+              case UserRole.admin:
+                return const NgoAdminDashboardScreen();
+              case UserRole.ngoWorker:
+                return const NgoWorkerDashboardScreen();
+              case UserRole.volunteer:
+                return const HomeDashboardScreen();
+            }
+          },
           transitionsBuilder: (_, a, __, c) =>
               FadeTransition(opacity: a, child: c),
           transitionDuration: const Duration(milliseconds: 350),

@@ -30,6 +30,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   bool _hasVoiceNote = false;
   XFile? _pickedImage;
   String? _ocrPreview;
+  double? _selectedLatitude;
+  double? _selectedLongitude;
 
   ReportCategory _selectedCategory = ReportCategory.food;
   UrgencyLevel _selectedUrgency = UrgencyLevel.medium;
@@ -85,8 +87,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       affectedPeople: _extractAffectedPeople(_descController.text),
       assignedVolunteerIds: const [],
       reportedById: currentUser.id,
-      latitude: 19.07 + (Random().nextDouble() - 0.5) * 0.08,
-      longitude: 72.88 + (Random().nextDouble() - 0.5) * 0.08,
+      latitude: _selectedLatitude ?? 19.07 + (Random().nextDouble() - 0.5) * 0.08,
+      longitude: _selectedLongitude ?? 72.88 + (Random().nextDouble() - 0.5) * 0.08,
     );
 
     await AppState().addReport(report);
@@ -255,37 +257,41 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               decoration: const InputDecoration(
                 hintText: 'Enter location or drag pin on map',
                 prefixIcon: Icon(Icons.location_on_outlined, size: 20),
-                suffixIcon: Icon(
-                  Icons.my_location,
-                  color: AppTheme.primaryGreen,
-                  size: 20,
-                ),
+                suffixIcon: Icon(Icons.my_location, color: AppTheme.primaryGreen, size: 20),
               ),
             ),
             const SizedBox(height: 8),
             // Maps Integration placeholder
-            Container(
-              height: 120,
-              decoration: BoxDecoration(
-                color: AppTheme.greyLight,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.map_outlined, color: AppTheme.greyMid, size: 32),
-                    SizedBox(height: 6),
-                    Text(
-                      'Google Maps will load here',
-                      style: TextStyle(fontSize: 12, color: AppTheme.greyMid),
-                    ),
-                    Text(
-                      'External map service pending; using location text fallback',
-                      style: TextStyle(fontSize: 10, color: AppTheme.greyMid),
-                    ),
-                  ],
+            GestureDetector(
+              onTap: _pickDemoLocation,
+              child: Container(
+                height: 120,
+                decoration: BoxDecoration(
+                  color: AppTheme.greyLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.map_outlined, color: AppTheme.greyMid, size: 32),
+                      const SizedBox(height: 6),
+                      Text(
+                        _locationController.text.isEmpty
+                            ? 'Tap to pick a demo location'
+                            : _locationController.text,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.greyMid),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Uses preset locations for the demo',
+                        style: TextStyle(fontSize: 10, color: AppTheme.greyMid),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -536,6 +542,54 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           fontWeight: FontWeight.w600,
           color: AppTheme.greyDark,
         ),
+      ),
+    );
+  }
+
+  void _pickDemoLocation() {
+    final options = [
+      ('Ward 5, Downtown', 19.0732, 72.8841),
+      ('West Side, Block C', 19.0618, 72.8647),
+      ('North District', 19.0986, 72.9012),
+      ('East Market School Zone', 19.0793, 72.9178),
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => ListView.separated(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(16),
+        itemCount: options.length + 1,
+        separatorBuilder: (_, __) => const Divider(height: 1),
+        itemBuilder: (_, index) {
+          if (index == 0) {
+            return const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Pick a demo location',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+            );
+          }
+          final option = options[index - 1];
+          return ListTile(
+            leading: const Icon(Icons.place_outlined, color: AppTheme.primaryGreen),
+            title: Text(option.$1),
+            subtitle: Text('${option.$2.toStringAsFixed(4)}, ${option.$3.toStringAsFixed(4)}'),
+            onTap: () {
+              setState(() {
+                _locationController.text = option.$1;
+                _selectedLatitude = option.$2;
+                _selectedLongitude = option.$3;
+              });
+              Navigator.pop(ctx);
+              AppUtils.showSuccess(context, 'Location selected: ${option.$1}');
+            },
+          );
+        },
       ),
     );
   }

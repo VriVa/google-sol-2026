@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../models/report_model.dart';
 import '../models/task_model.dart';
@@ -20,14 +19,14 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen>
     with AppStateConsumer<MapScreen> {
   bool _showLegend = true;
-  GoogleMapController? _controller;
 
-  static const LatLng _fallbackCenter = LatLng(19.0760, 72.8777);
+  static const double _fallbackLat = 19.0760;
+  static const double _fallbackLng = 72.8777;
 
   @override
   Widget build(BuildContext context) {
-    final markers = _buildMarkers();
-    final center = _bestCenter(markers);
+    final allItems = _buildMapItems();
+    final center = _bestCenter();
 
     return Scaffold(
       backgroundColor: AppTheme.offWhite,
@@ -45,8 +44,12 @@ class _MapScreenState extends State<MapScreen>
           IconButton(
             icon: const Icon(Icons.my_location),
             onPressed: () {
-              _controller?.animateCamera(
-                CameraUpdate.newLatLngZoom(center, 13),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Center: ${center['lat']?.toStringAsFixed(2)}, ${center['lng']?.toStringAsFixed(2)}',
+                  ),
+                ),
               );
             },
           ),
@@ -54,14 +57,37 @@ class _MapScreenState extends State<MapScreen>
       ),
       body: Stack(
         children: [
-          GoogleMap(
-            initialCameraPosition: CameraPosition(target: center, zoom: 11.5),
-            myLocationEnabled: false,
-            myLocationButtonEnabled: false,
-            markers: markers,
-            onMapCreated: (controller) {
-              _controller = controller;
-            },
+          // ── Simplified map placeholder for web ────────────────────────────
+          Container(
+            color: Colors.blue.shade100,
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.location_on,
+                    size: 64,
+                    color: AppTheme.primaryGreen,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Heatmap View',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${allItems['reports']?.length ?? 0} Reports • ${allItems['tasks']?.length ?? 0} Tasks',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.list),
+                    label: const Text('View List'),
+                    onPressed: () => _showNearbyTasksSheet(context, center),
+                  ),
+                ],
+              ),
+            ),
           ),
           if (_showLegend)
             Positioned(left: 16, bottom: 100, child: _buildLegendCard()),
@@ -74,7 +100,9 @@ class _MapScreenState extends State<MapScreen>
                 FloatingActionButton.small(
                   heroTag: 'zoom_in',
                   onPressed: () {
-                    _controller?.animateCamera(CameraUpdate.zoomIn());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Zoomed in')),
+                    );
                   },
                   backgroundColor: AppTheme.white,
                   foregroundColor: AppTheme.textPrimary,
@@ -85,7 +113,9 @@ class _MapScreenState extends State<MapScreen>
                 FloatingActionButton.small(
                   heroTag: 'zoom_out',
                   onPressed: () {
-                    _controller?.animateCamera(CameraUpdate.zoomOut());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Zoomed out')),
+                    );
                   },
                   backgroundColor: AppTheme.white,
                   foregroundColor: AppTheme.textPrimary,
@@ -111,61 +141,43 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
-  Set<Marker> _buildMarkers() {
-    final reportMarkers = AppState().reports
+  Map<String, dynamic> _buildMapItems() {
+    final reports = AppState()
+        .reports
         .where((report) => report.latitude != null && report.longitude != null)
-        .map(
-          (report) => Marker(
-            markerId: MarkerId('report_${report.id}'),
-            position: LatLng(report.latitude!, report.longitude!),
-            infoWindow: InfoWindow(
-              title: report.title,
-              snippet: '${report.categoryLabel} · ${report.urgencyLabel}',
-            ),
-            icon: BitmapDescriptor.defaultMarkerWithHue(
-              _reportHue(report.urgency),
-            ),
-          ),
-        )
-        .toSet();
+        .toList();
 
-    final taskMarkers = AppState().tasks
+    final tasks = AppState()
+        .tasks
         .where((task) => task.latitude != null && task.longitude != null)
-        .map(
-          (task) => Marker(
-            markerId: MarkerId('task_${task.id}'),
-            position: LatLng(task.latitude!, task.longitude!),
-            infoWindow: InfoWindow(
-              title: task.title,
-              snippet: 'Task · ${task.statusLabel}',
-            ),
-            icon: BitmapDescriptor.defaultMarkerWithHue(
-              BitmapDescriptor.hueAzure,
-            ),
-          ),
-        )
-        .toSet();
+        .toList();
 
-    return {...reportMarkers, ...taskMarkers};
+    return {'reports': reports, 'tasks': tasks};
   }
 
-  LatLng _bestCenter(Set<Marker> markers) {
-    if (markers.isEmpty) return _fallbackCenter;
-    final first = markers.first.position;
-    return LatLng(first.latitude, first.longitude);
-  }
+  Map<String, double> _bestCenter() {
+    final items = _buildMapItems();
+    final reports = items['reports'] as List<ReportModel>?;
+    final tasks = items['tasks'] as List<TaskModel>?;
 
-  double _reportHue(UrgencyLevel urgency) {
-    switch (urgency) {
-      case UrgencyLevel.critical:
-        return BitmapDescriptor.hueRed;
-      case UrgencyLevel.high:
-        return BitmapDescriptor.hueOrange;
-      case UrgencyLevel.medium:
-        return BitmapDescriptor.hueYellow;
-      case UrgencyLevel.low:
-        return BitmapDescriptor.hueGreen;
+    if ((reports?.isNotEmpty ?? false) && reports!.isNotEmpty) {
+      return {
+        'lat': reports.first.latitude!,
+        'lng': reports.first.longitude!,
+      };
     }
+    if ((tasks?.isNotEmpty ?? false) && tasks!.isNotEmpty) {
+      return {
+        'lat': tasks.first.latitude!,
+        'lng': tasks.first.longitude!,
+      };
+    }
+
+    return {'lat': _fallbackLat, 'lng': _fallbackLng};
+  }
+
+  UrgencyLevel _getReportUrgency(ReportModel report) {
+    return report.urgency;
   }
 
   Widget _buildLegendCard() {
@@ -261,24 +273,28 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
-  void _showNearbyTasksSheet(BuildContext context, LatLng center) {
-    final nearbyTasks =
-        AppState().tasks
-            .where((task) => task.latitude != null && task.longitude != null)
-            .map(
-              (task) => (
-                task: task,
-                distance: _distanceKm(
-                  center.latitude,
-                  center.longitude,
-                  task.latitude!,
-                  task.longitude!,
-                ),
-              ),
-            )
-            .where((item) => item.distance <= 8)
-            .toList()
-          ..sort((a, b) => a.distance.compareTo(b.distance));
+  void _showNearbyTasksSheet(
+      BuildContext context, Map<String, double> center) {
+    final centerLat = center['lat'] ?? _fallbackLat;
+    final centerLng = center['lng'] ?? _fallbackLng;
+
+    final nearbyTasks = AppState()
+        .tasks
+        .where((task) => task.latitude != null && task.longitude != null)
+        .map(
+          (task) => (
+            task: task,
+            distance: _distanceKm(
+              centerLat,
+              centerLng,
+              task.latitude!,
+              task.longitude!,
+            ),
+          ),
+        )
+        .where((item) => item.distance <= 8)
+        .toList()
+      ..sort((a, b) => a.distance.compareTo(b.distance));
 
     showModalBottomSheet(
       context: context,
@@ -311,35 +327,49 @@ class _MapScreenState extends State<MapScreen>
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: ListView(
-                children: nearbyTasks
-                    .map(
-                      (item) => ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: AppUtils.getUrgencyColor(
-                            item.task.urgency,
-                          ).withOpacity(0.1),
-                          child: Icon(
-                            Icons.task_alt,
-                            color: AppUtils.getUrgencyColor(item.task.urgency),
-                            size: 18,
-                          ),
+              child: nearbyTasks.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No tasks nearby',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 14,
                         ),
-                        title: Text(
-                          item.task.title,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${item.distance.toStringAsFixed(1)} km • ${item.task.timeNeeded}',
-                        ),
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 14),
                       ),
                     )
-                    .toList(),
-              ),
+                  : ListView(
+                      children: nearbyTasks
+                          .map(
+                            (item) => ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: AppUtils
+                                    .getUrgencyColor(
+                                      item.task.urgency,
+                                    )
+                                    .withOpacity(0.1),
+                                child: Icon(
+                                  Icons.task_alt,
+                                  color: AppUtils.getUrgencyColor(
+                                      item.task.urgency),
+                                  size: 18,
+                                ),
+                              ),
+                              title: Text(
+                                item.task.title,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${item.distance.toStringAsFixed(1)} km • ${item.task.timeNeeded}',
+                              ),
+                              trailing: const Icon(Icons.arrow_forward_ios,
+                                  size: 14),
+                            ),
+                          )
+                          .toList(),
+                    ),
             ),
           ],
         ),

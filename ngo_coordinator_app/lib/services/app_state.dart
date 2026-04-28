@@ -10,6 +10,7 @@ import '../models/notification_model.dart';
 import '../models/user_model.dart';
 import '../models/ngo_branch_model.dart';
 import 'firestore_service.dart';
+import 'local_backend_service.dart';
 import 'auth_service.dart';
 
 // ── AppState Singleton ────────────────────────────────────────────────────────
@@ -20,7 +21,9 @@ class AppState {
     tasks = [];
   }
 
-  final FirestoreService _backend = FirestoreService();
+  LocalBackendService? _backend;
+  LocalBackendService get backend => _backend ??= LocalBackendService();
+
   StreamSubscription<List<ReportModel>>? _reportsSub;
   StreamSubscription<List<TaskModel>>? _tasksSub;
   bool _backendConnected = false;
@@ -65,19 +68,60 @@ class AppState {
     _backendConnected = true;
 
     users = await AuthService().getUsers();
-    _backend.setUsers(users);
+    backend.setUsers(users);
 
-    _reportsSub = _backend.watchReports().listen((items) {
+    branches = backend.getAllBranches();
+    notifications = [
+      NotificationModel(
+        id: 'n_seed_1',
+        title: 'New food delivery route assigned',
+        body: 'Alice Johnson is scheduled for Ward 5 distribution today.',
+        type: NotificationType.taskAssigned,
+        category: NotifCategory.task,
+        receivedAt: DateTime.now().subtract(const Duration(minutes: 18)),
+        linkedId: 't_001',
+      ),
+      NotificationModel(
+        id: 'n_seed_2',
+        title: 'Critical shelter request received',
+        body: 'West Side families need temporary shelter support.',
+        type: NotificationType.urgentAlert,
+        category: NotifCategory.alert,
+        receivedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        linkedId: 'r_004',
+      ),
+      NotificationModel(
+        id: 'n_seed_3',
+        title: 'School supplies campaign underway',
+        body: 'East Center is packing student kits for the education drive.',
+        type: NotificationType.announcement,
+        category: NotifCategory.milestone,
+        receivedAt: DateTime.now().subtract(const Duration(hours: 5)),
+        linkedId: 'r_005',
+      ),
+      NotificationModel(
+        id: 'n_seed_4',
+        title: 'Flood cleanup task active',
+        body: 'South Hub volunteers are now on the storm cleanup route.',
+        type: NotificationType.taskAssigned,
+        category: NotifCategory.task,
+        receivedAt: DateTime.now().subtract(const Duration(hours: 8)),
+        linkedId: 't_007',
+      ),
+    ];
+
+    reports = backend.getAllReports();
+    tasks = backend.getAllTasks();
+
+    _reportsSub = backend.watchReports().listen((items) {
       reports = List.from(items);
       _notify();
     });
 
-    _tasksSub = _backend.watchTasks().listen((items) {
+    _tasksSub = backend.watchTasks().listen((items) {
       tasks = List.from(items);
       _notify();
     });
-
-    reports = [];
     _notify();
   }
 
@@ -106,7 +150,7 @@ class AppState {
         receivedAt: DateTime.now(),
       ),
     );
-    _backend.updateTaskStatus(taskId, newStatus.name);
+    backend.updateTaskStatus(taskId, newStatus.name);
     _notify();
   }
 
@@ -136,7 +180,7 @@ class AppState {
         receivedAt: DateTime.now(),
       ),
     );
-    _backend.assignVolunteer(taskId, volunteerId);
+    backend.assignVolunteer(taskId, volunteerId);
     _notify();
   }
 
@@ -152,7 +196,7 @@ class AppState {
         receivedAt: DateTime.now(),
       ),
     );
-    await _backend.createReport({
+    await backend.createReport({
       'id': report.id,
       'title': report.title,
       'description': report.description,
@@ -188,7 +232,7 @@ class AppState {
 
   Future<void> refreshUsers() async {
     users = await AuthService().getUsers();
-    _backend.setUsers(users);
+    backend.setUsers(users);
     _notify();
   }
 

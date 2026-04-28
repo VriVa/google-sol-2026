@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../screens/login_screen.dart';
 import '../screens/home_dashboard_screen.dart';
 import '../screens/ngo_admin_dashboard_screen.dart';
+import '../screens/ngo_worker_dashboard_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/edit_profile_screen.dart';
@@ -21,6 +22,7 @@ class AppRoutes {
   static const String initial = '/';
   static const String login = '/login';
   static const String homeDashboard = '/home';
+  static const String workerDashboard = '/worker_home';
   static const String adminDashboard = '/admin_home';
   static const String onboarding = '/onboarding';
   static const String settings = '/settings';
@@ -40,6 +42,7 @@ class AppRoutes {
     return {
       login: (context) => const LoginScreen(),
       homeDashboard: (context) => const HomeDashboardScreen(),
+      workerDashboard: (context) => const NgoWorkerDashboardScreen(),
       adminDashboard: (context) => const NgoAdminDashboardScreen(),
       onboarding: (context) => const OnboardingScreen(),
       settings: (context) => const SettingsScreen(),
