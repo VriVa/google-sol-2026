@@ -13,10 +13,94 @@ import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import '../utils/app_utils.dart';
 import 'login_screen.dart';
+import 'notifications_screen.dart';
 import 'reports_list_screen.dart';
 
 class NgoAdminDashboardScreen extends StatelessWidget {
   const NgoAdminDashboardScreen({super.key});
+
+  void _showCreateTaskDialog(BuildContext context) {
+    final titleController = TextEditingController();
+    final descController = TextEditingController();
+    ReportCategory selectedCategory = ReportCategory.food;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create New Task'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleController,
+                decoration: const InputDecoration(
+                  hintText: 'Task title',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descController,
+                decoration: const InputDecoration(
+                  hintText: 'Description',
+                  border: OutlineInputBorder(),
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<ReportCategory>(
+                value: selectedCategory,
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                  border: OutlineInputBorder(),
+                ),
+                items: ReportCategory.values
+                    .map(
+                      (cat) =>
+                          DropdownMenuItem(value: cat, child: Text(cat.name)),
+                    )
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) selectedCategory = val;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (titleController.text.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Please enter task title')),
+                );
+                return;
+              }
+              await AppState().backend.createTask(
+                title: titleController.text,
+                description: descController.text,
+                requiredSkill: 'General Support',
+                assignedNgo: 'Main Office',
+                location: 'Downtown',
+                urgency: UrgencyLevel.medium,
+                timeNeeded: '2-4 hours',
+              );
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('✅ Task created successfully')),
+              );
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,11 +124,20 @@ class NgoAdminDashboardScreen extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.notifications_outlined),
-            onPressed: () {},
+            onPressed: () => Navigator.push(
+              context,
+              AppUtils.slideRoute(const NotificationsScreen()),
+            ),
           ),
         ],
       ),
       drawer: const AdminDrawer(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showCreateTaskDialog(context),
+        backgroundColor: AppTheme.primaryGreen,
+        icon: const Icon(Icons.add),
+        label: const Text('Create Task'),
+      ),
       body: RefreshIndicator(
         onRefresh: () async => await Future.delayed(const Duration(seconds: 1)),
         color: AppTheme.primaryGreen,
@@ -298,7 +391,7 @@ class NgoAdminDashboardScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${v.availability} · ${v.skills.first}',
+                              '${v.availability} · ${v.skills.isNotEmpty ? v.skills.first : 'No skills listed'}',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppTheme.textSecondary,
@@ -485,7 +578,10 @@ class NgoAdminDashboardScreen extends StatelessWidget {
       ('Shelter', AppTheme.primaryGreen),
     ];
 
-    final maxValue = counts.values.fold<int>(0, (max, val) => val > max ? val : max);
+    final maxValue = counts.values.fold<int>(
+      0,
+      (max, val) => val > max ? val : max,
+    );
     final safeMax = maxValue == 0 ? 1 : maxValue;
 
     return items
@@ -537,73 +633,79 @@ class NgoAdminDashboardScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-
-      Future<bool> _assignBestVolunteer({
-        required BuildContext context,
-        required ReportModel report,
-        required List<TaskModel> tasks,
-        required List<UserModel> volunteers,
-        bool showToast = true,
-      }) async {
-        final task = tasks.where((t) => t.linkedReportId == report.id).firstOrNull;
-        if (task == null) {
-          if (showToast) {
-            AppUtils.showError(context, 'No task found for this report.');
-          }
-          return false;
-        }
-
-        if (task.status == TaskStatus.completed || task.status == TaskStatus.verified) {
-          if (showToast) {
-            AppUtils.showError(context, 'Task is already completed.');
-          }
-          return false;
-        }
-
-        if (task.latitude == null || task.longitude == null) {
-          if (showToast) {
-            AppUtils.showError(context, 'Task location missing for smart assignment.');
-          }
-          return false;
-        }
-
-        final matches = await AIService().matchVolunteersToTask(
-          taskId: task.id,
-          requiredSkills: [task.requiredSkill],
-          taskLat: task.latitude!,
-          taskLng: task.longitude!,
-        );
-        if (matches.isEmpty) {
-          if (showToast) {
-            AppUtils.showError(context, 'No matching volunteers found.');
-          }
-          return false;
-        }
-
-        final selected = volunteers.where((v) => v.id == matches.first).firstOrNull;
-        if (selected == null) {
-          if (showToast) {
-            AppUtils.showError(context, 'Matched volunteer is not available in roster.');
-          }
-          return false;
-        }
-
-        AppState().reassignTask(task.id, selected.id, selected.name);
-        if (showToast) {
-          AppUtils.showSuccess(context, 'Assigned ${selected.name} to "${report.title}".');
-        }
-        return true;
-      }
         Text(
-
-    extension<T> on Iterable<T> {
-      T? get firstOrNull => isEmpty ? null : first;
-    }
           label,
           style: const TextStyle(fontSize: 9, color: AppTheme.textSecondary),
         ),
       ],
     );
+  }
+
+  Future<bool> _assignBestVolunteer({
+    required BuildContext context,
+    required ReportModel report,
+    required List<TaskModel> tasks,
+    required List<UserModel> volunteers,
+    bool showToast = true,
+  }) async {
+    final task = tasks.where((t) => t.linkedReportId == report.id).firstOrNull;
+    if (task == null) {
+      if (showToast) {
+        AppUtils.showError(context, 'No task found for this report.');
+      }
+      return false;
+    }
+
+    if (task.status == TaskStatus.completed ||
+        task.status == TaskStatus.verified) {
+      if (showToast) {
+        AppUtils.showError(context, 'Task is already completed.');
+      }
+      return false;
+    }
+
+    if (task.latitude == null || task.longitude == null) {
+      if (showToast) {
+        AppUtils.showError(
+          context,
+          'Task location missing for smart assignment.',
+        );
+      }
+      return false;
+    }
+
+    final matches = await AIService().matchVolunteersToTask(
+      taskId: task.id,
+      requiredSkills: [task.requiredSkill],
+      taskLat: task.latitude!,
+      taskLng: task.longitude!,
+    );
+    if (matches.isEmpty) {
+      if (showToast) {
+        AppUtils.showError(context, 'No matching volunteers found.');
+      }
+      return false;
+    }
+
+    final selected = volunteers.where((v) => v.id == matches.first).firstOrNull;
+    if (selected == null) {
+      if (showToast) {
+        AppUtils.showError(
+          context,
+          'Matched volunteer is not available in roster.',
+        );
+      }
+      return false;
+    }
+
+    AppState().reassignTask(task.id, selected.id, selected.name);
+    if (showToast) {
+      AppUtils.showSuccess(
+        context,
+        'Assigned ${selected.name} to "${report.title}".',
+      );
+    }
+    return true;
   }
 
   Widget _branchCard(String branch, int total, int resolved, int pending) {
@@ -659,4 +761,8 @@ class NgoAdminDashboardScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

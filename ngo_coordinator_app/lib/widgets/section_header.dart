@@ -45,8 +45,13 @@ class SectionHeader extends StatelessWidget {
             ),
           ),
           if (actionLabel != null)
-            GestureDetector(
-              onTap: onAction,
+            InkWell(
+              onTap: onAction ?? () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$title is interactive in this demo')),
+                );
+              },
+              borderRadius: BorderRadius.circular(20),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(

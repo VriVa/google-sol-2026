@@ -211,6 +211,7 @@ class _HomeTab extends StatelessWidget {
                     title: 'NGO Announcements',
                     icon: Icons.campaign,
                     actionLabel: 'View All',
+                    onAction: () => _showAnnouncementsSheet(context),
                   ),
                   _buildAnnouncements(),
                   const SizedBox(height: 20),
@@ -244,9 +245,17 @@ class _HomeTab extends StatelessWidget {
                   ...nearbyTasks.map(
                     (t) => TaskCard(
                       task: t,
-                      onAccept: () =>
-                          AppUtils.showSuccess(context, 'Task accepted!'),
-                      onTap: () {},
+                      onAccept: () async {
+                        final volunteerId = state.currentUser?.id ?? '';
+                        await AppState().backend.acceptTask(t.id, volunteerId);
+                        if (context.mounted) {
+                          AppUtils.showSuccess(
+                            context,
+                            '✅ Task accepted! Check your profile for details.',
+                          );
+                        }
+                      },
+                      onTap: () => _showTaskPreviewSheet(context, t),
                     ),
                   ),
                   const SizedBox(height: 80),
@@ -455,63 +464,284 @@ class _HomeTab extends StatelessWidget {
 
     return Column(
       children: announcements.map((a) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppTheme.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: (a['color'] as Color).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  a['icon'] as IconData,
-                  color: a['color'] as Color,
-                  size: 20,
-                ),
+        return Builder(
+          builder: (cardContext) => GestureDetector(
+            onTap: () => _showAnnouncementPreview(cardContext, a),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppTheme.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      a['title'] as String,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
-                      ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: (a['color'] as Color).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      a['body'] as String,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    child: Icon(
+                      a['icon'] as IconData,
+                      color: a['color'] as Color,
+                      size: 20,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a['title'] as String,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          a['body'] as String,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    a['time'] as String,
+                    style: const TextStyle(fontSize: 11, color: AppTheme.greyMid),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Text(
-                a['time'] as String,
-                style: const TextStyle(fontSize: 11, color: AppTheme.greyMid),
-              ),
-            ],
+            ),
           ),
         );
       }).toList(),
+    );
+  }
+
+  void _showAnnouncementsSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Container(
+        decoration: const BoxDecoration(
+          color: AppTheme.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.greyLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'NGO Announcements',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            _announcementActionCard(
+              context: context,
+              icon: Icons.health_and_safety,
+              color: AppTheme.primaryGreen,
+              title: 'Training Camp - First Aid',
+              body: 'Tap to see the demo agenda and reserve a volunteer slot.',
+              onTap: () => AppUtils.showSuccess(
+                context,
+                'Demo slot reserved for the first aid training camp.',
+              ),
+            ),
+            const SizedBox(height: 10),
+            _announcementActionCard(
+              context: context,
+              icon: Icons.water,
+              color: AppTheme.info,
+              title: 'Flood Relief Program',
+              body: 'Tap to view the regions covered by the current relief drive.',
+              onTap: () => AppUtils.showSuccess(
+                context,
+                'Opened relief coverage preview for western Mumbai.',
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _announcementActionCard({
+    required BuildContext context,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String body,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.offWhite,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: color),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(body, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showTaskPreviewSheet(BuildContext context, TaskModel task) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: const BoxDecoration(
+          color: AppTheme.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.greyLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(task.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text(task.description, style: const TextStyle(color: AppTheme.textSecondary)),
+            const SizedBox(height: 12),
+            _previewRow('Skill', task.requiredSkill),
+            _previewRow('Location', task.location),
+            _previewRow('Urgency', task.urgencyLabel),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      AppUtils.showSuccess(context, 'Demo task preview opened');
+                    },
+                    child: const Text('Open Preview'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      final volunteerId = AppState().currentUser?.id ?? '';
+                      await AppState().backend.acceptTask(task.id, volunteerId);
+                      if (context.mounted) {
+                        AppUtils.showSuccess(context, 'Task accepted from preview');
+                      }
+                    },
+                    child: const Text('Accept Task'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAnnouncementPreview(BuildContext context, Map<String, Object?> announcement) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(announcement['title'] as String),
+        content: Text(announcement['body'] as String),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              AppUtils.showSuccess(context, 'Saved announcement for later');
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _previewRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+          Expanded(
+            child: Text(value, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "749086756805",
+    "project_id": "gglsolchal",
+    "storage_bucket": "gglsolchal.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:749086756805:android:0f405bbcdc66e6b452c5ac",
+        "android_client_info": {
+          "package_name": "com.example.ngo_coordinator_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcCa8Ia7HlstSCcQnzto-UOkgqJ22OI4Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

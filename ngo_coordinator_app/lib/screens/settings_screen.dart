@@ -238,7 +238,11 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               leading: const Icon(Icons.info_outline, color: AppTheme.greyDark),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () {}, // show about dialog
+              onTap: () => _showInfoDialog(
+                title: 'About App',
+                body:
+                    'This is a local NGO coordinator demo app. Tasks, reports, volunteers, and branches are all simulated locally so the product feels real while staying self-contained.',
+              ),
             ),
             const Divider(height: 1),
             ListTile(
@@ -251,7 +255,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                 color: AppTheme.greyDark,
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () {},
+              onTap: () => _showInfoDialog(
+                title: 'Privacy Policy',
+                body:
+                    'No backend data leaves this device in demo mode. Profile, task, and report changes are temporary local state only.',
+              ),
             ),
             const Divider(height: 1),
             ListTile(
@@ -264,7 +272,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                 color: AppTheme.greyDark,
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () {},
+              onTap: () => _showInfoDialog(
+                title: 'Terms & Conditions',
+                body:
+                    'Demo content is for presentation only. Task assignments, announcements, and reports are example workflows to demonstrate the app experience.',
+              ),
             ),
             const Divider(height: 1),
             ListTile(
@@ -374,6 +386,23 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
         );
       },
+    );
+  }
+
+  void _showInfoDialog({required String title, required String body}) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        content: Text(body, style: const TextStyle(color: AppTheme.textSecondary, height: 1.45)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 }
